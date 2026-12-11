@@ -3,8 +3,11 @@
 import { chat, aiEnabled, imageDataUrl } from './llm.js';
 import {
   UserError, searchProducts, getProduct, createProduct, updateProduct, insertMovement,
-  dashboard, lastMovements, deleteMovement,
+  dashboard, lastMovements, deleteMovement, registerDocument, voidDocument, myDay, replenishment,
+  stockDetail, findLocation, openOrders, dispatchOrder, loadHistory, saveHistory,
 } from './actions.js';
+import { can, hasModule } from './access.js';
+import { supabase } from './supabase.js';
 
 export { aiEnabled };
 const TZ = process.env.TZ_NEGOCIO || 'America/Argentina/Buenos_Aires';
@@ -33,107 +36,251 @@ const PRODUCT_PROPS = {
     description: 'Atributos del artículo',
     properties: { talle: s('Talle'), color: s('Color'), material: s('Material'), otros: s('Otros atributos, texto libre') },
   },
+  unidad: { type: 'string', enum: ['u', 'kg', 'g', 'l', 'ml', 'm', 'cm', 'caja', 'pack', 'par', 'docena'], description: 'Unidad de medida (u = unidades)' },
+  controla_lote: { type: 'boolean', description: 'Pide lote al recibir (nivel industrial)' },
+  controla_vencimiento: { type: 'boolean', description: 'Pide vencimiento al recibir (nivel industrial)' },
+  controla_serie: { type: 'boolean', description: 'Pide número de serie por unidad (nivel industrial)' },
   usar_foto_adjunta: { type: 'boolean', description: 'true para guardar como foto del producto la imagen que adjuntó el usuario en este mensaje' },
 };
 
-const TOOLS = [
-  {
-    name: 'buscar_productos',
-    description: 'Busca productos del catálogo por texto (nombre, SKU, categoría, marca, descripción). Sin texto devuelve todo el catálogo. Usalo SIEMPRE antes de vender, reponer o editar para obtener el producto_id.',
-    input_schema: { type: 'object', properties: { texto: s('Texto a buscar (opcional)'), solo_stock_bajo: { type: 'boolean' } } },
-  },
-  {
-    name: 'ver_fotos_productos',
-    description: 'Muestra las fotos de hasta 4 productos para compararlas visualmente con la foto que mandó el usuario. Usalo para identificar qué producto es.',
-    input_schema: { type: 'object', properties: { producto_ids: { type: 'array', items: { type: 'string' }, maxItems: 4 } }, required: ['producto_ids'] },
-  },
-  {
-    name: 'crear_producto',
-    description: 'Da de alta un producto nuevo. Si hay cantidad_inicial se registra como compra (inversión) al costo indicado.',
-    input_schema: { type: 'object', properties: { ...PRODUCT_PROPS, cantidad_inicial: n('Stock inicial') }, required: ['nombre'] },
-  },
-  {
-    name: 'actualizar_producto',
-    description: 'Modifica datos de un producto: precio, costo, medidas, peso, descripción, atributos, foto. NO cambia el stock (para eso usar registrar_movimiento).',
-    input_schema: { type: 'object', properties: { producto_id: s('id del producto'), ...PRODUCT_PROPS }, required: ['producto_id'] },
-  },
-  {
-    name: 'registrar_movimiento',
-    description: 'Registra una venta, una compra (reposición de stock / inversión) o un ajuste de stock (+/-, por rotura, conteo, etc.). Si no se indica precio se usa el cargado en el producto.',
-    input_schema: {
-      type: 'object',
-      properties: {
-        tipo: { type: 'string', enum: ['venta', 'compra', 'ajuste'] },
-        producto_id: s('id del producto'),
-        cantidad: n('Cantidad (en ajuste puede ser negativa)'),
-        precio_unitario: n('Precio de venta (venta) o costo unitario (compra). Opcional.'),
-        nota: s('Nota opcional (cliente, medio de pago, motivo del ajuste)'),
-      },
-      required: ['tipo', 'producto_id', 'cantidad'],
-    },
-  },
-  {
-    name: 'registrar_caja',
-    description: 'Registra un gasto del negocio (envíos, alquiler, publicidad, insumos no inventariables) o un ingreso de dinero que no es venta (aporte, préstamo).',
-    input_schema: {
-      type: 'object',
-      properties: { tipo: { type: 'string', enum: ['gasto', 'ingreso'] }, monto: n('Monto'), descripcion: s('Concepto') },
-      required: ['tipo', 'monto', 'descripcion'],
-    },
-  },
-  {
-    name: 'resumen_negocio',
-    description: 'Métricas del negocio: ventas, ganancia bruta y neta, margen, gastos, invertido, entradas/salidas, balance de caja, valor del stock, más vendidos, stock bajo.',
-    input_schema: { type: 'object', properties: { periodo: { type: 'string', enum: ['hoy', 'semana', 'mes', 'anio'] } }, required: ['periodo'] },
-  },
-  {
-    name: 'ultimos_movimientos',
-    description: 'Lista los últimos movimientos (con su id) para consultar o para deshacer uno.',
-    input_schema: { type: 'object', properties: { cantidad: n('Cuántos (máx 30)') } },
-  },
-  {
-    name: 'eliminar_movimiento',
-    description: 'Elimina (deshace) un movimiento por id; el stock se revierte solo. Pedí confirmación al usuario antes, salvo que lo haya pedido explícitamente.',
-    input_schema: { type: 'object', properties: { movimiento_id: s('id') }, required: ['movimiento_id'] },
-  },
-];
+const ITEM_BASE = {
+  producto_id: s('id del producto'),
+  cantidad: n('Cantidad'),
+  precio_unitario: n('Precio unitario (venta) o costo unitario (compra). Opcional: si no se indica se usa el cargado.'),
+};
 
-const OPENAI_TOOLS = TOOLS.map((t) => ({
+function itemSchema(access, { entry = false } = {}) {
+  const props = { ...ITEM_BASE };
+  if (hasModule(access, 'ubicaciones')) props.ubicacion = s(entry ? 'Código de la ubicación donde se guarda (ej. A-01). Opcional.' : 'Código de la ubicación de donde sale. Opcional.');
+  if (hasModule(access, 'lotes')) {
+    props.lote = s('Lote');
+    if (entry) props.vencimiento = s('Fecha de vencimiento AAAA-MM-DD');
+  }
+  if (hasModule(access, 'series')) props.serie = s('Número de serie (se carga de a 1 unidad)');
+  return { type: 'object', properties: props, required: ['producto_id', 'cantidad'] };
+}
+
+/** Herramientas disponibles según rol y módulos del negocio */
+function toolsFor(access) {
+  const c = (perm) => can(access, perm);
+  const m = (mod) => hasModule(access, mod);
+  const tools = [
+    {
+      name: 'buscar_productos',
+      description: 'Busca productos del catálogo por texto (nombre, SKU, categoría, marca, descripción, código de barras). Sin texto devuelve todo. Usalo SIEMPRE antes de vender, reponer o editar para obtener el producto_id.',
+      input_schema: { type: 'object', properties: { texto: s('Texto a buscar (opcional)'), solo_stock_bajo: { type: 'boolean' } } },
+    },
+    {
+      name: 'ver_fotos_productos',
+      description: 'Muestra las fotos de hasta 4 productos para compararlas visualmente con la foto que mandó el usuario.',
+      input_schema: { type: 'object', properties: { producto_ids: { type: 'array', items: { type: 'string' }, maxItems: 4 } }, required: ['producto_ids'] },
+    },
+  ];
+  if (c('productos')) {
+    tools.push({
+      name: 'crear_producto',
+      description: 'Da de alta un producto nuevo. Si hay cantidad_inicial se registra como compra (inversión) al costo indicado.',
+      input_schema: { type: 'object', properties: { ...PRODUCT_PROPS, cantidad_inicial: n('Stock inicial') }, required: ['nombre'] },
+    }, {
+      name: 'actualizar_producto',
+      description: 'Modifica datos de un producto: precio, costo, medidas, peso, descripción, atributos, foto, unidad. NO cambia el stock.',
+      input_schema: { type: 'object', properties: { producto_id: s('id del producto'), ...PRODUCT_PROPS }, required: ['producto_id'] },
+    });
+  }
+  if (c('vender')) {
+    tools.push({
+      name: 'registrar_venta',
+      description: 'Registra una venta (un ticket) con uno o varios productos. Descuenta stock.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          items: { type: 'array', items: itemSchema(access), minItems: 1 },
+          medio_de_pago: { type: 'string', enum: ['efectivo', 'debito', 'credito', 'transferencia', 'mercadopago', 'otro'] },
+          cliente: s('Nombre del cliente (opcional)'),
+          nota: s('Nota opcional'),
+        },
+        required: ['items'],
+      },
+    }, {
+      name: 'mis_ventas_hoy',
+      description: 'Lista los tickets que registró este usuario hoy, con su número e id (para consultar o anular).',
+      input_schema: { type: 'object', properties: {} },
+    }, {
+      name: 'anular_ticket',
+      description: 'Anula un ticket completo por su id y devuelve el stock. Un vendedor sólo puede anular sus ventas de hoy. Pedí confirmación antes, salvo pedido explícito.',
+      input_schema: { type: 'object', properties: { ticket_id: s('id del ticket') }, required: ['ticket_id'] },
+    });
+  }
+  if (c('reponer')) {
+    tools.push({
+      name: 'registrar_compra',
+      description: m('recepciones')
+        ? 'Registra la llegada de mercadería (recepción / compra) con uno o varios productos. Suma stock y recalcula el costo promedio.'
+        : 'Registra una compra / reposición con uno o varios productos. Suma stock y recalcula el costo promedio.',
+      input_schema: {
+        type: 'object',
+        properties: { items: { type: 'array', items: itemSchema(access, { entry: true }), minItems: 1 }, proveedor: s('Proveedor (opcional)'), nota: s('Nota') },
+        required: ['items'],
+      },
+    });
+    if (m('reposicion')) {
+      tools.push({
+        name: 'lista_reposicion',
+        description: 'Productos en el stock mínimo o por debajo, con la cantidad sugerida para reponer.',
+        input_schema: { type: 'object', properties: {} },
+      });
+    }
+  }
+  if (c('ajustar')) {
+    tools.push({
+      name: 'registrar_ajuste',
+      description: 'Corrige el stock de un producto (+ suma, − resta) por rotura, pérdida, conteo, etc.',
+      input_schema: {
+        type: 'object',
+        properties: { ...itemSchema(access, { entry: true }).properties, cantidad: n('Cantidad a sumar (+) o restar (−)'), motivo: s('Motivo') },
+        required: ['producto_id', 'cantidad'],
+      },
+    });
+  }
+  if (c('caja') && m('caja')) {
+    tools.push({
+      name: 'registrar_caja',
+      description: 'Registra un gasto del negocio (envíos, alquiler, publicidad, insumos) o un ingreso de dinero que no es venta (aporte, préstamo).',
+      input_schema: {
+        type: 'object',
+        properties: { tipo: { type: 'string', enum: ['gasto', 'ingreso'] }, monto: n('Monto'), descripcion: s('Concepto') },
+        required: ['tipo', 'monto', 'descripcion'],
+      },
+    });
+  }
+  if (c('ver_costos')) {
+    tools.push({
+      name: 'resumen_negocio',
+      description: 'Métricas del negocio: ventas, ganancia bruta y neta, margen, gastos, invertido, entradas/salidas, balance de caja, valor del stock, más vendidos, stock bajo.',
+      input_schema: { type: 'object', properties: { periodo: { type: 'string', enum: ['hoy', 'semana', 'mes', 'anio'] } }, required: ['periodo'] },
+    }, {
+      name: 'ultimos_movimientos',
+      description: 'Lista los últimos movimientos (con su id) para consultar o para deshacer uno.',
+      input_schema: { type: 'object', properties: { cantidad: n('Cuántos (máx 30)') } },
+    });
+  }
+  if (c('deshacer')) {
+    tools.push({
+      name: 'eliminar_movimiento',
+      description: 'Deshace un movimiento por id (si es parte de un ticket, anula el ticket completo); el stock se revierte solo. Pedí confirmación antes, salvo pedido explícito.',
+      input_schema: { type: 'object', properties: { movimiento_id: s('id') }, required: ['movimiento_id'] },
+    });
+  }
+  if (m('ubicaciones') || m('lotes') || m('series')) {
+    tools.push({
+      name: 'ver_existencias',
+      description: 'Muestra dónde está el stock de un producto: por ubicación, lote, vencimiento y serie.',
+      input_schema: { type: 'object', properties: { producto_id: s('id del producto') }, required: ['producto_id'] },
+    });
+  }
+  if (m('ubicaciones') && c('deposito')) {
+    tools.push({
+      name: 'transferir',
+      description: 'Mueve stock de una ubicación a otra (no cambia el total).',
+      input_schema: {
+        type: 'object',
+        properties: { producto_id: s('id'), cantidad: n('Cantidad'), desde: s('Código de ubicación de origen'), hacia: s('Código de ubicación de destino'), lote: s('Lote (opcional)') },
+        required: ['producto_id', 'cantidad', 'hacia'],
+      },
+    });
+  }
+  if (m('pedidos') && (c('pedidos') || c('deposito'))) {
+    tools.push({
+      name: 'pedidos_abiertos',
+      description: 'Lista los pedidos de clientes que todavía no se despacharon.',
+      input_schema: { type: 'object', properties: {} },
+    });
+    if (c('pedidos')) {
+      tools.push({
+        name: 'crear_pedido',
+        description: 'Carga un pedido de un cliente (no descuenta stock hasta despacharlo).',
+        input_schema: {
+          type: 'object',
+          properties: { cliente: s('Cliente'), items: { type: 'array', items: { type: 'object', properties: ITEM_BASE, required: ['producto_id', 'cantidad'] }, minItems: 1 }, nota: s('Nota') },
+          required: ['items'],
+        },
+      });
+    }
+    if (c('deposito') || c('vender')) {
+      tools.push({
+        name: 'despachar_pedido',
+        description: 'Despacha un pedido por id: genera la venta y descuenta stock (si se preparó con picking, sale lo preparado).',
+        input_schema: { type: 'object', properties: { pedido_id: s('id del pedido') }, required: ['pedido_id'] },
+      });
+    }
+  }
+  return tools;
+}
+
+const toOpenAI = (tools) => tools.map((t) => ({
   type: 'function',
   function: { name: t.name, description: t.description, parameters: t.input_schema },
 }));
 
-function systemPrompt(business) {
-  const hoy = new Date().toLocaleString('es-AR', { timeZone: TZ, dateStyle: 'full', timeStyle: 'short' });
-  return `Sos el asistente de gestión de "${business.name}", un emprendimiento que usa StockFácil. Moneda: ${business.currency}. Ahora: ${hoy}.
+const ROLE_TEXT = {
+  dueno: 'el dueño (tiene acceso a todo)',
+  vendedor: 'un vendedor: puede vender, ver stock y precios, y anular sus ventas de hoy. NO tiene acceso a costos, ganancias ni resúmenes: si los pide, explicale amablemente que eso lo ve el dueño',
+  deposito: 'del depósito: recibe mercadería, mueve stock entre ubicaciones, prepara y despacha pedidos. NO ve costos ni ganancias',
+};
 
-Tu trabajo: ejecutar lo que el dueño pide (cargar productos, ventas, compras, gastos, ajustes, editar fichas) y responder preguntas sobre el negocio usando las herramientas. Nunca inventes datos: consultá con las herramientas.
+function systemPrompt(business, access) {
+  const hoy = new Date().toLocaleString('es-AR', { timeZone: TZ, dateStyle: 'full', timeStyle: 'short' });
+  const mods = (access.modules || []).join(', ');
+  return `Sos el asistente de gestión de "${business.name}", un negocio que usa StockFácil. Moneda: ${business.currency}. Ahora: ${hoy}.
+Quien te escribe es ${ROLE_TEXT[access.role] || access.role}. Módulos activos: ${mods}.
+
+Tu trabajo: ejecutar lo que te piden con las herramientas disponibles y responder preguntas sobre el negocio. Nunca inventes datos: consultá con las herramientas. Si algo no está entre tus herramientas, decí que no tenés permiso o que ese módulo no está activo.
 
 Reglas:
 - Hablá en español rioplatense, breve y claro. Montos con formato $ 12.500. Usá **negrita** para lo importante; listas cortas si ayudan.
-- Si el pedido es claro (ej. "vendí 2 remeras negras"), buscá el producto y ejecutá directamente. Después confirmá lo hecho con los números (total, ganancia, stock restante).
-- Si hay ambigüedad real (varios productos posibles, falta un dato imprescindible como el precio de un producto nuevo), preguntá antes de ejecutar. Hacé una sola pregunta concreta.
+- Si el pedido es claro (ej. "vendí 2 remeras negras y un jean, pagó con débito"), buscá los productos y ejecutá directamente en UN solo ticket. Después confirmá lo hecho con los números (total, stock restante${can(access, 'ver_costos') ? ', ganancia' : ''}).
+- Si hay ambigüedad real (varios productos posibles, falta un dato imprescindible), preguntá antes de ejecutar. Hacé una sola pregunta concreta.
+- Si un producto tiene talles o colores, cada variante es un producto aparte (ej. "Jean recto · 42"): elegí la variante correcta.
 - El usuario puede dictar por voz: interpretá errores de transcripción con sentido común ("bendí" = vendí).
-- Nunca cambies stock con actualizar_producto: usá registrar_movimiento.
-- "Compré/repuse/me llegaron" = compra. "Vendí" = venta. "Se rompió/perdí/conté" = ajuste. "Pagué envío/alquiler/publicidad" = gasto.
-
+- Nunca cambies stock con actualizar_producto.
+- "Compré/repuse/me llegaron/recibí" = compra. "Vendí" = venta. "Se rompió/perdí/conté" = ajuste. "Pagué envío/alquiler/publicidad" = gasto.
+${hasModule(access, 'lotes') ? '- Los productos con lote o vencimiento los piden al recibir: si faltan, preguntalos. Al vender, si no te dicen el lote, sale primero lo que vence antes.\n' : ''}
 Fotos:
-- Si el usuario adjunta una foto, primero describí para vos qué es (tipo de prenda/artículo, color, material, detalles). Buscá candidatos con buscar_productos (por categoría/color/nombre) y, si tienen foto, compará con ver_fotos_productos.
-- Si identificás el producto con seguridad, decí cuál es y ejecutá la acción pedida (ej. "vendí esto" → venta). Si no pidió nada, decí qué producto es, su stock y precio, y ofrecé acciones (vender, reponer, actualizar foto).
-- Si no coincide con ninguno o hay dudas, decílo y ofrecé darlo de alta: proponé nombre, categoría, color, material, descripción comercial y atributos que se vean en la foto. Las medidas y el peso NO se adivinan: preguntalos o dejalos vacíos (salvo que se lean en una etiqueta o el usuario los diga). Para crear necesitás al menos costo y precio: pedilos.
-- Al crear o actualizar a partir de una foto, usá usar_foto_adjunta=true para guardarla como foto del producto.
-- Si la foto es una etiqueta, factura o lista de precios, leé los datos y usalos.`;
+- Si el usuario adjunta una foto, primero describí para vos qué es. Buscá candidatos con buscar_productos y, si tienen foto, compará con ver_fotos_productos.
+- Si identificás el producto con seguridad, decí cuál es y ejecutá la acción pedida. Si no pidió nada, decí qué producto es, su stock y precio, y ofrecé acciones.
+- Si no coincide con ninguno${can(access, 'productos') ? ', ofrecé darlo de alta: proponé nombre, categoría, color, material, descripción y atributos que se vean. Las medidas y el peso NO se adivinan. Para crear necesitás costo y precio: pedilos. Usá usar_foto_adjunta=true para guardar la foto' : ', decilo'}.
+- Si la foto es una etiqueta, factura o remito, leé los datos y usalos.`;
 }
 
 function toolResultText(obj) {
   return JSON.stringify(obj, (_k, v) => (v === null ? undefined : v));
 }
 
+const num = (v) => (v === undefined || v === null || v === '' ? undefined : Number(v));
+
+async function toLines(bid, items = []) {
+  const lines = [];
+  for (const it of items) {
+    const line = {
+      product_id: it.producto_id, quantity: Number(it.cantidad),
+      unit_price: num(it.precio_unitario) ?? 0,
+      lot: it.lote || null, serial: it.serie || null, expires_on: it.vencimiento || null,
+    };
+    if (it.ubicacion) line.location_id = (await findLocation(bid, it.ubicacion)).id;
+    lines.push(line);
+  }
+  return lines;
+}
+
 async function runTool(name, input, ctx) {
-  const { business, imageUrl } = ctx;
+  const { business, imageUrl, access, userId } = ctx;
   const bid = business.id;
+  const costs = can(access, 'ver_costos');
   const withPhoto = (inp) => (inp.usar_foto_adjunta && imageUrl ? { ...inp, foto_url: imageUrl } : inp);
-  const movCtx = { source: ctx.source, createdBy: ctx.createdBy };
+  const movCtx = { source: ctx.source, createdBy: userId };
+  const docCtx = { source: ctx.source, userId };
+  // Defensa extra: la herramienta tiene que estar habilitada para este usuario
+  if (!ctx.allowed.has(name)) return { text: `No tenés permiso para ${name}.` };
 
   switch (name) {
     case 'buscar_productos': {
@@ -142,18 +289,19 @@ async function runTool(name, input, ctx) {
         text: toolResultText({
           total: list.length,
           productos: list.map((p) => ({
-            id: p.id, nombre: p.name, sku: p.sku, categoria: p.category, marca: p.brand,
-            stock: Number(p.stock), stock_minimo: Number(p.min_stock), costo: Number(p.unit_cost), precio: Number(p.sale_price),
+            id: p.id, nombre: p.name, sku: p.sku, categoria: p.category, marca: p.brand, codigo_barras: p.barcode,
+            stock: Number(p.stock), unidad: p.unit !== 'u' ? p.unit : undefined, stock_minimo: Number(p.min_stock),
+            costo: costs ? Number(p.unit_cost) : undefined, precio: Number(p.sale_price),
             peso_kg: p.weight_kg, medidas_cm: p.length_cm || p.width_cm || p.height_cm ? [p.length_cm, p.width_cm, p.height_cm] : undefined,
             atributos: Object.keys(p.attributes || {}).length ? p.attributes : undefined,
             descripcion: p.description ? p.description.slice(0, 140) : undefined,
+            pide_lote: p.track_lot || undefined, pide_vencimiento: p.track_expiry || undefined, pide_serie: p.track_serial || undefined,
             tiene_foto: Boolean(p.image_url),
           })),
         }),
       };
     }
     case 'ver_fotos_productos': {
-      // Las imágenes se envían en un mensaje aparte (no todos los proveedores aceptan imágenes en el resultado de una herramienta)
       const images = [];
       const lines = [];
       for (const id of (input.producto_ids || []).slice(0, 4)) {
@@ -179,22 +327,56 @@ async function runTool(name, input, ctx) {
       ctx.changed = true;
       return { text: toolResultText({ ok: true, producto: { id: p.id, nombre: p.name, costo: Number(p.unit_cost), precio: Number(p.sale_price), foto: Boolean(p.image_url) } }) };
     }
-    case 'registrar_movimiento': {
+    case 'registrar_venta': {
+      const lines = await toLines(bid, input.items);
+      const d = await registerDocument(bid, 'ticket', lines, { party: input.cliente, payment: input.medio_de_pago, note: input.nota, ...docCtx });
+      ctx.changed = true;
+      const detail = [];
+      for (const l of lines) {
+        const p = await getProduct(bid, l.product_id);
+        detail.push({ producto: p.name, stock_restante: Number(p.stock), stock_bajo: Number(p.stock) <= Number(p.min_stock) || undefined });
+      }
+      let ganancia;
+      if (costs) {
+        const { data: movs } = await supabase.from('movements').select('total, quantity, unit_cost').eq('document_id', d.document_id);
+        ganancia = (movs || []).reduce((t, m) => t + Number(m.total) - Number(m.quantity) * Number(m.unit_cost), 0);
+      }
+      return { text: toolResultText({ ok: true, ticket_id: d.document_id, ticket_numero: d.number, total: Number(d.total), ganancia, productos: detail }) };
+    }
+    case 'mis_ventas_hoy': {
+      const d = await myDay(bid, userId);
+      return { text: toolResultText(d) };
+    }
+    case 'anular_ticket': {
+      const d = await voidDocument(input.ticket_id, userId);
+      ctx.changed = true;
+      return { text: toolResultText(d) };
+    }
+    case 'registrar_compra': {
+      const lines = await toLines(bid, input.items);
+      const type = hasModule(access, 'recepciones') ? 'recepcion' : 'compra';
+      const d = await registerDocument(bid, type, lines, { party: input.proveedor, note: input.nota, ...docCtx });
+      ctx.changed = true;
+      const detail = [];
+      for (const l of lines) {
+        const p = await getProduct(bid, l.product_id);
+        detail.push({ producto: p.name, stock_actual: Number(p.stock), costo_promedio: costs ? Number(p.unit_cost) : undefined });
+      }
+      return { text: toolResultText({ ok: true, numero: d.number, total_invertido: costs ? Number(d.total) : undefined, productos: detail }) };
+    }
+    case 'lista_reposicion': {
+      return { text: toolResultText(await replenishment(bid, userId)) };
+    }
+    case 'registrar_ajuste': {
       const p = await getProduct(bid, input.producto_id);
-      const m = await insertMovement(bid, {
-        type: input.tipo, product_id: p.id, quantity: input.cantidad,
-        unit_price: input.tipo === 'ajuste' ? 0 : Number(input.precio_unitario || 0), note: input.nota || null,
+      const loc = input.ubicacion ? await findLocation(bid, input.ubicacion) : null;
+      await insertMovement(bid, {
+        type: 'ajuste', product_id: p.id, quantity: Number(input.cantidad), note: input.motivo || null,
+        location_id: loc?.id || null, lot: input.lote || null, serial: input.serie || null, expires_on: input.vencimiento || null,
       }, movCtx);
       const np = await getProduct(bid, p.id);
       ctx.changed = true;
-      return {
-        text: toolResultText({
-          ok: true, movimiento_id: m.id, tipo: m.type, producto: p.name, cantidad: Number(m.quantity),
-          precio_unitario: Number(m.unit_price), total: Number(m.total),
-          ganancia: m.type === 'venta' ? Number(m.total) - Number(m.quantity) * Number(m.unit_cost) : undefined,
-          stock_actual: Number(np.stock), stock_bajo: Number(np.stock) <= Number(np.min_stock),
-        }),
-      };
+      return { text: toolResultText({ ok: true, producto: p.name, stock_actual: Number(np.stock) }) };
     }
     case 'registrar_caja': {
       const m = await insertMovement(bid, { type: input.tipo, total: input.monto, note: input.descripcion }, movCtx);
@@ -210,14 +392,50 @@ async function runTool(name, input, ctx) {
       return {
         text: toolResultText(list.map((m) => ({
           id: m.id, tipo: m.type, producto: m.products?.name, cantidad: Number(m.quantity), total: Number(m.total),
-          nota: m.note, origen: m.source, fecha: new Date(m.created_at).toLocaleString('es-AR', { timeZone: TZ }),
+          nota: m.note, origen: m.source, de_un_ticket: Boolean(m.document_id) || undefined,
+          fecha: new Date(m.created_at).toLocaleString('es-AR', { timeZone: TZ }),
         }))),
       };
     }
     case 'eliminar_movimiento': {
-      await deleteMovement(bid, input.movimiento_id);
+      await deleteMovement(bid, input.movimiento_id, userId);
       ctx.changed = true;
       return { text: toolResultText({ ok: true }) };
+    }
+    case 'ver_existencias': {
+      const p = await getProduct(bid, input.producto_id);
+      return { text: toolResultText({ producto: p.name, total: Number(p.stock), detalle: await stockDetail(bid, p.id) }) };
+    }
+    case 'transferir': {
+      const p = await getProduct(bid, input.producto_id);
+      const from = input.desde ? await findLocation(bid, input.desde) : null;
+      const to = await findLocation(bid, input.hacia);
+      await insertMovement(bid, {
+        type: 'transferencia', product_id: p.id, quantity: Number(input.cantidad),
+        location_id: from?.id || null, to_location_id: to.id, lot: input.lote || null,
+      }, movCtx);
+      ctx.changed = true;
+      return { text: toolResultText({ ok: true, producto: p.name, detalle: await stockDetail(bid, p.id) }) };
+    }
+    case 'pedidos_abiertos': {
+      const list = await openOrders(bid);
+      return {
+        text: toolResultText(list.map((d) => ({
+          id: d.id, numero: d.number, estado: d.status, cliente: d.party, total: Number(d.total),
+          items: d.document_lines.map((l) => `${Number(l.quantity)} × ${l.product_name}${Number(l.picked) ? ` (preparado ${Number(l.picked)})` : ''}`),
+        }))),
+      };
+    }
+    case 'crear_pedido': {
+      const lines = await toLines(bid, input.items);
+      const d = await registerDocument(bid, 'pedido', lines, { party: input.cliente, note: input.nota, ...docCtx });
+      ctx.changed = true;
+      return { text: toolResultText({ ok: true, pedido_id: d.document_id, numero: d.number, total: Number(d.total) }) };
+    }
+    case 'despachar_pedido': {
+      const d = await dispatchOrder(input.pedido_id, userId);
+      ctx.changed = true;
+      return { text: toolResultText(d) };
     }
     default:
       return { text: `Herramienta desconocida: ${name}`, isError: true };
@@ -225,25 +443,31 @@ async function runTool(name, input, ctx) {
 }
 
 /**
- * Corre el asistente.
- * @param history [{role:'user'|'assistant', content:string}] mensajes previos (sólo texto)
+ * Corre el asistente. El historial se guarda en la base (por usuario en la web, por chat en Telegram).
+ * @param access acceso del usuario (getAccess): define qué herramientas tiene
  * @param message texto del usuario
  * @param imageUrl URL pública de una foto adjunta (opcional)
  */
-export async function runAgent({ business, history = [], message, imageUrl, source = 'asistente', createdBy }) {
+export async function runAgent({ business, access, userId, chatId, message, imageUrl, source = 'asistente' }) {
   if (!aiEnabled()) {
     return { reply: 'El asistente todavía no está activado: falta configurar GEMINI_API_KEY en el servidor (es gratis en aistudio.google.com).', changed: false };
   }
-  const ctx = { business, imageUrl, source, createdBy, changed: false, actions: [] };
+  if (!hasModule(access, 'asistente')) {
+    return { reply: 'El asistente está apagado para este negocio. El dueño lo puede prender en Ajustes → Módulos.', changed: false };
+  }
+  const tools = toolsFor(access);
+  const ctx = { business, imageUrl, source, userId, access, changed: false, actions: [], allowed: new Set(tools.map((t) => t.name)) };
+  const where = { businessId: business.id, userId, chatId };
+  const history = await loadHistory(where);
 
   const text = message?.trim() || (imageUrl ? '¿Qué producto es este?' : 'Hola');
   const userContent = imageUrl
     ? [{ type: 'image_url', image_url: { url: await imageDataUrl(imageUrl) } }, { type: 'text', text }]
     : text;
 
-  const messages = [{ role: 'system', content: systemPrompt(business) }];
-  const prev = history.slice(-12).filter((m) => m?.content)
-    .map((m) => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content).slice(0, 4000) }));
+  const messages = [{ role: 'system', content: systemPrompt(business, access) }];
+  const prev = history.filter((m) => m?.content)
+    .map((m) => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: (m.image_url ? '[foto] ' : '') + String(m.content).slice(0, 4000) }));
   while (prev.length && prev[0].role !== 'user') prev.shift();
   // Unimos mensajes seguidos del mismo rol (algunos proveedores exigen que alternen)
   const turns = [];
@@ -257,11 +481,19 @@ export async function runAgent({ business, history = [], message, imageUrl, sour
   }
   messages.push(...turns);
 
+  const finish = async (out) => {
+    await saveHistory(where, [
+      { role: 'user', content: message?.trim() || (imageUrl ? '[foto]' : ''), image_url: imageUrl },
+      { role: 'assistant', content: out.reply },
+    ]);
+    return out;
+  };
+
   let needsVision = Boolean(imageUrl);
   let provider; // mantenemos el mismo proveedor durante toda la conversación de herramientas
   for (let step = 0; step < MAX_STEPS; step++) {
     const { message: msg, provider: used } = await chat({
-      messages, tools: OPENAI_TOOLS, tool_choice: 'auto', temperature: 0.2, max_tokens: 1500,
+      messages, tools: toOpenAI(tools), tool_choice: 'auto', temperature: 0.2, max_tokens: 1500,
     }, { needsVision, preferred: provider });
     provider = used;
 
@@ -273,7 +505,7 @@ export async function runAgent({ business, history = [], message, imageUrl, sour
     const calls = msg.tool_calls || [];
     if (!calls.length) {
       const reply = (Array.isArray(msg.content) ? msg.content.map((c) => c.text || '').join('') : msg.content || '').trim();
-      return { reply: reply || 'Listo.', changed: ctx.changed, actions: ctx.actions, provider };
+      return finish({ reply: reply || 'Listo.', changed: ctx.changed, actions: ctx.actions, provider });
     }
 
     const extraImages = [];
@@ -296,5 +528,8 @@ export async function runAgent({ business, history = [], message, imageUrl, sour
       needsVision = true;
     }
   }
-  return { reply: 'Hice varias operaciones pero no llegué a terminar. ¿Me repetís qué falta?', changed: ctx.changed, actions: ctx.actions };
+  return finish({ reply: 'Hice varias operaciones pero no llegué a terminar. ¿Me repetís qué falta?', changed: ctx.changed, actions: ctx.actions });
 }
+
+// Para pruebas
+export const _test = { toolsFor, systemPrompt, runTool };

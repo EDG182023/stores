@@ -40,6 +40,25 @@ export const MOVE_TYPES = {
   gasto:   { label: 'Gasto',   icon: '🔴', cls: 'red',    cash: -1 },
   ingreso: { label: 'Ingreso', icon: '🟡', cls: 'yellow', cash: +1 },
   ajuste:  { label: 'Ajuste',  icon: '⚙️', cls: 'gray',   cash: 0 },
+  transferencia: { label: 'Transferencia', icon: '↔️', cls: 'gray', cash: 0 },
 };
+
+export const UNITS = ['u', 'kg', 'g', 'l', 'ml', 'm', 'cm', 'caja', 'pack', 'par', 'docena'];
+export const unitLabel = (u) => (!u || u === 'u' ? '' : ` ${u}`);
+
+export const PAYMENTS = [
+  ['efectivo', 'Efectivo'], ['debito', 'Débito'], ['credito', 'Crédito'],
+  ['transferencia', 'Transferencia'], ['mercadopago', 'Mercado Pago'], ['otro', 'Otro'],
+];
+
+export const ROLES = { dueno: 'Dueño', vendedor: 'Vendedor', deposito: 'Depósito' };
+
+export const DOC_STATUS = {
+  abierto: { label: 'Abierto', cls: 'blue' }, preparando: { label: 'Preparando', cls: 'yellow' },
+  despachado: { label: 'Despachado', cls: 'green' }, cerrado: { label: 'Cerrado', cls: 'green' },
+  anulado: { label: 'Anulado', cls: 'gray' },
+};
+
+export const dateOnly = (d) => (d ? new Date(`${String(d).slice(0, 10)}T12:00:00`).toLocaleDateString('es-AR') : '');
 
 export const CURRENCIES = ['ARS', 'USD', 'UYU', 'CLP', 'MXN', 'COP', 'PEN', 'BOB', 'PYG', 'EUR'];

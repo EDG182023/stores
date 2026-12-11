@@ -11,7 +11,7 @@
   "scripts": {
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
-    "test": "node --test src/utils.test.js"
+    "test": "node --test src/utils.test.js src/integration.test.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.0",

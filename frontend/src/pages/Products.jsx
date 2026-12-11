@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase.js';
 import { useBusiness } from '../lib/BusinessContext.jsx';
-import { margin, money, num, toNumber } from '../lib/format.js';
+import { UNITS, margin, money, num, toNumber, unitLabel } from '../lib/format.js';
 import Modal from '../components/Modal.jsx';
 import MovementForm from '../components/MovementForm.jsx';
 import { onDataChanged } from '../lib/api.js';
@@ -10,42 +10,67 @@ import { uploadImage } from '../lib/images.js';
 const EMPTY = {
   name: '', sku: '', category: '', brand: '', barcode: '', description: '', unit_cost: '', sale_price: '', min_stock: '',
   initial_stock: '', image_url: '', weight_kg: '', length_cm: '', width_cm: '', height_cm: '', attributes: {},
+  unit: 'u', track_lot: false, track_expiry: false, track_serial: false,
 };
 const ATTRS = [['talle', 'Talle'], ['color', 'Color'], ['material', 'Material']];
+const CATALOG_FIELDS = 'id, name, sku, category, brand, barcode, description, sale_price, stock, min_stock, unit, image_url, attributes, parent_id, is_group, weight_kg, length_cm, width_cm, height_cm, committed';
+
+/** Ordena: cada modelo seguido de sus variantes */
+function withVariants(list) {
+  const kids = new Map();
+  for (const p of list) if (p.parent_id) kids.set(p.parent_id, [...(kids.get(p.parent_id) || []), p]);
+  const out = [];
+  for (const p of list) {
+    if (p.parent_id && list.some((x) => x.id === p.parent_id)) continue;
+    const ch = kids.get(p.id) || [];
+    out.push({ ...p, _children: ch, _stock: p.is_group ? ch.reduce((t, c) => t + Number(c.stock), 0) : Number(p.stock) });
+    for (const c of ch) out.push({ ...c, _variant: true, _stock: Number(c.stock) });
+  }
+  return out;
+}
 
 export default function Products() {
-  const { business, session } = useBusiness();
+  const { business, session, can, hasModule } = useBusiness();
   const cur = business.currency;
+  const owner = can('productos');
+  const costs = can('ver_costos');
   const [products, setProducts] = useState([]);
   const [search, setSearch] = useState('');
   const [onlyLow, setOnlyLow] = useState(false);
   const [editing, setEditing] = useState(null);   // producto o EMPTY
+  const [addingVariant, setAddingVariant] = useState(null); // modelo
   const [moving, setMoving] = useState(null);     // { type, product }
 
   const load = useCallback(async () => {
-    const { data } = await supabase.from('products').select('*')
-      .eq('business_id', business.id).eq('active', true).order('name');
+    const { data } = owner
+      ? await supabase.from('products').select('*').eq('business_id', business.id).eq('active', true).order('name')
+      : await supabase.from('catalog').select(CATALOG_FIELDS).eq('business_id', business.id).eq('active', true).order('name');
     setProducts(data || []);
-  }, [business.id]);
+  }, [business.id, owner]);
 
   useEffect(() => { load(); }, [load]);
   useEffect(() => onDataChanged(load), [load]);
 
-  const filtered = useMemo(() => {
+  const rows = useMemo(() => {
     const s = search.trim().toLowerCase();
-    return products.filter((p) =>
-      (!s || p.name.toLowerCase().includes(s) || (p.sku || '').toLowerCase().includes(s) || (p.category || '').toLowerCase().includes(s)
-        || (p.brand || '').toLowerCase().includes(s) || (p.barcode || '').includes(s))
-      && (!onlyLow || Number(p.stock) <= Number(p.min_stock)));
+    const match = (p) => !s || p.name.toLowerCase().includes(s) || (p.sku || '').toLowerCase().includes(s)
+      || (p.category || '').toLowerCase().includes(s) || (p.brand || '').toLowerCase().includes(s) || (p.barcode || '').includes(s);
+    const low = (p) => !p.is_group && Number(p.stock) <= Number(p.min_stock);
+    const list = products.filter((p) => (match(p) || (p.parent_id && products.some((g) => g.id === p.parent_id && match(g))))
+      && (!onlyLow || low(p) || (p.is_group && products.some((c) => c.parent_id === p.id && low(c)))));
+    return withVariants(list);
   }, [products, search, onlyLow]);
 
-  const totals = useMemo(() => filtered.reduce((t, p) => ({
-    costo: t.costo + p.stock * p.unit_cost, venta: t.venta + p.stock * p.sale_price,
-  }), { costo: 0, venta: 0 }), [filtered]);
+  const sellable = useMemo(() => products.filter((p) => !p.is_group), [products]);
+  const totals = useMemo(() => sellable.reduce((t, p) => ({
+    costo: t.costo + p.stock * (p.unit_cost || 0), venta: t.venta + p.stock * p.sale_price,
+  }), { costo: 0, venta: 0 }), [sellable]);
 
   async function remove(p) {
-    if (!confirm(`¿Eliminar "${p.name}"? Se ocultará del listado (el historial se conserva).`)) return;
+    const extra = p.is_group ? ' y todas sus variantes' : '';
+    if (!confirm(`¿Eliminar "${p.name}"${extra}? Se ocultará del listado (el historial se conserva).`)) return;
     await supabase.from('products').update({ active: false }).eq('id', p.id);
+    if (p.is_group) await supabase.from('products').update({ active: false }).eq('parent_id', p.id);
     load();
   }
 
@@ -54,55 +79,67 @@ export default function Products() {
       <header className="page-head">
         <div>
           <h1>Productos</h1>
-          <p className="muted">{products.length} productos · stock a costo {money(totals.costo, cur)} · a precio de venta {money(totals.venta, cur)}</p>
+          <p className="muted">
+            {sellable.length} productos{costs ? ` · stock a costo ${money(totals.costo, cur)}` : ''} · a precio de venta {money(totals.venta, cur)}
+          </p>
         </div>
-        <button className="btn primary" onClick={() => setEditing(EMPTY)}>+ Nuevo producto</button>
+        {owner && <button className="btn primary" onClick={() => setEditing(EMPTY)}>+ Nuevo producto</button>}
       </header>
 
       <div className="toolbar">
-        <input className="search" placeholder="Buscar por nombre, SKU o categoría…" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <input className="search" placeholder="Buscar por nombre, SKU, código o categoría…" value={search} onChange={(e) => setSearch(e.target.value)} />
         <label className="check"><input type="checkbox" checked={onlyLow} onChange={(e) => setOnlyLow(e.target.checked)} /> Sólo stock bajo</label>
       </div>
 
       <div className="card no-pad">
-        {filtered.length === 0 ? (
-          <p className="empty muted">{products.length ? 'Sin resultados.' : 'Todavía no cargaste productos. ¡Empezá con “Nuevo producto” o desde Telegram con /alta!'}</p>
+        {rows.length === 0 ? (
+          <p className="empty muted">{products.length ? 'Sin resultados.' : owner ? 'Todavía no cargaste productos. ¡Empezá con “Nuevo producto” o desde Telegram con /alta!' : 'Todavía no hay productos.'}</p>
         ) : (
           <div className="table-wrap">
             <table className="table">
               <thead>
-                <tr><th>Producto</th><th className="r">Stock</th><th className="r">Costo</th><th className="r">Precio</th><th className="r">Margen</th><th className="r">Valor stock</th><th /></tr>
+                <tr>
+                  <th>Producto</th><th className="r">Stock</th>
+                  {costs && <th className="r">Costo</th>}<th className="r">Precio</th>
+                  {costs && <th className="r">Margen</th>}{costs && <th className="r">Valor stock</th>}<th />
+                </tr>
               </thead>
               <tbody>
-                {filtered.map((p) => {
-                  const low = Number(p.stock) <= Number(p.min_stock);
+                {rows.map((p) => {
+                  const low = !p.is_group && Number(p.stock) <= Number(p.min_stock);
                   return (
-                    <tr key={p.id}>
+                    <tr key={p.id} className={p._variant ? 'variant' : p.is_group ? 'group-row' : ''}>
                       <td>
                         <div className="prod-cell">
-                          {p.image_url ? <img className="thumb" src={p.image_url} alt="" loading="lazy" /> : <div className="thumb empty">📦</div>}
+                          {!p._variant && (p.image_url ? <img className="thumb" src={p.image_url} alt="" loading="lazy" /> : <div className="thumb empty">{p.is_group ? '🗂️' : '📦'}</div>)}
                           <div>
-                            <div className="strong">{p.name}</div>
+                            <div className="strong">{p._variant ? Object.values(p.attributes || {}).join(' · ') || p.name : p.name}</div>
                             <div className="muted small">
-                              {[p.sku, p.category, p.brand, ...Object.values(p.attributes || {}),
-                                p.weight_kg ? `${num(p.weight_kg)} kg` : null,
-                                p.length_cm || p.width_cm || p.height_cm ? `${num(p.length_cm)}×${num(p.width_cm)}×${num(p.height_cm)} cm` : null,
+                              {p.is_group ? `${p._children.length} variantes` : [p.sku, p._variant ? null : p.category, p._variant ? null : p.brand,
+                                ...(p._variant ? [] : Object.values(p.attributes || {})),
+                                p.barcode, p.weight_kg ? `${num(p.weight_kg)} kg` : null,
                               ].filter(Boolean).join(' · ')}
                             </div>
                           </div>
                         </div>
                       </td>
-                      <td className="r"><span className={`badge ${low ? 'red' : 'green'}`}>{num(p.stock)}</span></td>
-                      <td className="r">{money(p.unit_cost, cur)}</td>
-                      <td className="r">{money(p.sale_price, cur)}</td>
-                      <td className="r">{margin(p.sale_price, p.unit_cost).toFixed(0)}%</td>
-                      <td className="r">{money(p.stock * p.unit_cost, cur)}</td>
+                      <td className="r">
+                        <span className={`badge ${p.is_group ? 'gray' : low ? 'red' : 'green'}`}>{num(p._stock)}{unitLabel(p.unit)}</span>
+                        {Number(p.committed) > 0 && <div className="muted small">{num(p.committed)} en pedidos</div>}
+                      </td>
+                      {costs && <td className="r">{p.is_group ? '' : money(p.unit_cost, cur)}</td>}
+                      <td className="r">{p.is_group ? '' : money(p.sale_price, cur)}</td>
+                      {costs && <td className="r">{p.is_group ? '' : `${margin(p.sale_price, p.unit_cost).toFixed(0)}%`}</td>}
+                      {costs && <td className="r">{p.is_group ? '' : money(p.stock * p.unit_cost, cur)}</td>}
                       <td className="actions">
-                        <button className="btn small green" onClick={() => setMoving({ type: 'venta', product: p })}>Vender</button>
-                        <button className="btn small blue" onClick={() => setMoving({ type: 'compra', product: p })}>Reponer</button>
-                        <button className="icon-btn" title="Ajustar stock" onClick={() => setMoving({ type: 'ajuste', product: p })}>±</button>
-                        <button className="icon-btn" title="Editar" onClick={() => setEditing(p)}>✎</button>
-                        <button className="icon-btn" title="Eliminar" onClick={() => remove(p)}>🗑</button>
+                        {owner && !p.is_group && <>
+                          <button className="btn small green" onClick={() => setMoving({ type: 'venta', product: p })}>Vender</button>
+                          <button className="btn small blue" onClick={() => setMoving({ type: 'compra', product: p })}>Reponer</button>
+                          <button className="icon-btn" title="Ajustar stock" onClick={() => setMoving({ type: 'ajuste', product: p })}>±</button>
+                        </>}
+                        {owner && p.is_group && <button className="btn small ghost" onClick={() => setAddingVariant(p)}>+ Variante</button>}
+                        {owner && <button className="icon-btn" title="Editar" onClick={() => setEditing(p)}>✎</button>}
+                        {owner && <button className="icon-btn" title="Eliminar" onClick={() => remove(p)}>🗑</button>}
                       </td>
                     </tr>
                   );
@@ -114,15 +151,21 @@ export default function Products() {
       </div>
 
       {editing && (
-        <Modal wide title={editing.id ? 'Editar producto' : 'Nuevo producto'} onClose={() => setEditing(null)}>
-          <ProductForm product={editing} business={business} userId={session.user.id}
+        <Modal wide title={editing.id ? (editing.is_group ? 'Editar modelo' : 'Editar producto') : 'Nuevo producto'} onClose={() => setEditing(null)}>
+          <ProductForm product={editing} business={business} userId={session.user.id} hasModule={hasModule}
             onDone={() => { setEditing(null); load(); }} />
+        </Modal>
+      )}
+
+      {addingVariant && (
+        <Modal title={`Nueva variante · ${addingVariant.name}`} onClose={() => setAddingVariant(null)}>
+          <VariantForm group={addingVariant} products={products} onDone={() => { setAddingVariant(null); load(); }} />
         </Modal>
       )}
 
       {moving && (
         <Modal title={`${{ venta: 'Vender', compra: 'Reponer', ajuste: 'Ajustar' }[moving.type]} · ${moving.product.name}`} onClose={() => setMoving(null)}>
-          <MovementForm products={products} initialType={moving.type} initialProductId={moving.product.id} lockType
+          <MovementForm products={sellable} initialType={moving.type} initialProductId={moving.product.id} lockType
             onDone={() => { setMoving(null); load(); }} />
         </Modal>
       )}
@@ -130,8 +173,11 @@ export default function Products() {
   );
 }
 
-function ProductForm({ product, business, userId, onDone }) {
+const splitList = (s) => String(s || '').split(/[,;/]/).map((x) => x.trim()).filter(Boolean);
+
+function ProductForm({ product, business, userId, hasModule, onDone }) {
   const isNew = !product.id;
+  const isGroup = Boolean(product.is_group);
   const [f, setF] = useState(() => {
     const base = { ...EMPTY, ...product, attributes: { ...(product.attributes || {}) } };
     for (const k of ['weight_kg', 'length_cm', 'width_cm', 'height_cm', 'sku', 'category', 'brand', 'barcode', 'description', 'image_url']) {
@@ -139,16 +185,24 @@ function ProductForm({ product, business, userId, onDone }) {
     }
     return base;
   });
+  const [variants, setVariants] = useState({ on: false, talles: '', colores: '' });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const setBool = (k) => (e) => setF({ ...f, [k]: e.target.checked });
   const setAttr = (k) => (e) => setF({ ...f, attributes: { ...f.attributes, [k]: e.target.value } });
 
   const cost = toNumber(f.unit_cost);
   const price = toNumber(f.sale_price);
   const optNum = (v) => (v === '' || v === null ? null : toNumber(v));
   const optText = (v) => (String(v || '').trim() || null);
+  const combos = variants.on ? (() => {
+    const ts = splitList(variants.talles); const cs = splitList(variants.colores);
+    const out = [];
+    for (const t of ts.length ? ts : [null]) for (const c of cs.length ? cs : [null]) if (t || c) out.push({ talle: t, color: c });
+    return out;
+  })() : [];
 
   async function onPhoto(e) {
     const file = e.target.files?.[0];
@@ -167,36 +221,57 @@ function ProductForm({ product, business, userId, onDone }) {
 
   async function submit(e) {
     e.preventDefault();
+    if (variants.on && combos.length === 0) return setError('Escribí al menos un talle o un color.');
     setBusy(true); setError('');
     const attributes = Object.fromEntries(Object.entries(f.attributes || {}).filter(([, v]) => String(v || '').trim()));
     const row = {
       name: f.name.trim(), sku: optText(f.sku), category: optText(f.category), brand: optText(f.brand),
       barcode: optText(f.barcode), description: optText(f.description), image_url: optText(f.image_url),
-      unit_cost: cost, sale_price: price, min_stock: toNumber(f.min_stock),
+      unit_cost: cost, sale_price: price, min_stock: toNumber(f.min_stock), unit: f.unit || 'u',
       weight_kg: optNum(f.weight_kg), length_cm: optNum(f.length_cm), width_cm: optNum(f.width_cm), height_cm: optNum(f.height_cm),
-      attributes,
+      attributes, track_lot: Boolean(f.track_lot), track_expiry: Boolean(f.track_expiry), track_serial: Boolean(f.track_serial),
     };
+    const fail = (err) => {
+      setBusy(false);
+      return setError(err.code === '23505' ? 'Ya existe un producto con ese nombre.'
+        : /column/.test(err.message) ? 'Falta actualizar la base: corré las migraciones en Supabase.' : err.message);
+    };
+
+    if (variants.on && isNew) {
+      // Modelo + una variante por combinación (cada una con su stock)
+      const { data: g, error: ge } = await supabase.from('products')
+        .insert({ ...row, business_id: business.id, is_group: true, sku: null, barcode: null }).select().single();
+      if (ge) return fail(ge);
+      const kids = combos.map((c) => ({
+        ...row, business_id: business.id, parent_id: g.id, barcode: null,
+        sku: row.sku ? [row.sku, c.talle, c.color].filter(Boolean).join('-') : null,
+        name: [row.name, c.talle, c.color].filter(Boolean).join(' · '),
+        attributes: { ...attributes, ...(c.talle ? { talle: c.talle } : {}), ...(c.color ? { color: c.color } : {}) },
+      }));
+      const { error: ke } = await supabase.from('products').insert(kids);
+      if (ke) return fail(ke);
+      setBusy(false);
+      return onDone();
+    }
+
     let res;
     if (isNew) res = await supabase.from('products').insert({ ...row, business_id: business.id }).select().single();
     else res = await supabase.from('products').update(row).eq('id', product.id).select().single();
+    if (res.error) return fail(res.error);
 
-    if (res.error) {
-      setBusy(false);
-      return setError(res.error.code === '23505' ? 'Ya existe un producto con ese nombre.'
-        : /column/.test(res.error.message) ? 'Falta actualizar la base: corré migration_002 en Supabase.' : res.error.message);
-    }
     const initial = toNumber(f.initial_stock);
     if (isNew && initial > 0) {
       const { error: err } = await supabase.from('movements').insert({
         business_id: business.id, product_id: res.data.id, type: 'compra', quantity: initial,
         unit_price: cost, note: 'Stock inicial', source: 'web', created_by: userId,
       });
-      if (err) { setBusy(false); return setError(err.message); }
+      if (err) return fail(err);
     }
     setBusy(false);
     onDone();
   }
 
+  const industrial = hasModule('lotes') || hasModule('series');
   return (
     <form className="form" onSubmit={submit}>
       <div className="photo-field">
@@ -215,20 +290,54 @@ function ProductForm({ product, business, userId, onDone }) {
         <label>Categoría<input value={f.category} onChange={set('category')} /></label>
         <label>Marca<input value={f.brand} onChange={set('brand')} /></label>
       </div>
-      <div className="row">
-        <label>SKU / código<input value={f.sku} onChange={set('sku')} /></label>
-        <label>Código de barras<input value={f.barcode} onChange={set('barcode')} inputMode="numeric" /></label>
-      </div>
-      <div className="row">
-        <label>Costo unitario<input type="number" step="any" min="0" value={f.unit_cost} onChange={set('unit_cost')} required /></label>
-        <label>Precio de venta<input type="number" step="any" min="0" value={f.sale_price} onChange={set('sale_price')} required /></label>
-      </div>
-      <div className="row">
-        <label>Stock mínimo (alerta)<input type="number" step="any" min="0" value={f.min_stock} onChange={set('min_stock')} /></label>
-        {isNew
-          ? <label>Stock inicial<input type="number" step="any" min="0" value={f.initial_stock} onChange={set('initial_stock')} /></label>
-          : <label>Stock actual<input value={num(product.stock)} disabled title="Se modifica con compras, ventas o ajustes" /></label>}
-      </div>
+
+      {isNew && hasModule('variantes') && (
+        <fieldset className="fieldset">
+          <legend>
+            <label className="check"><input type="checkbox" checked={variants.on} onChange={(e) => setVariants({ ...variants, on: e.target.checked })} /> Tiene talles o colores</label>
+          </legend>
+          {variants.on && <>
+            <div className="row">
+              <label>Talles (separados por coma)<input value={variants.talles} onChange={(e) => setVariants({ ...variants, talles: e.target.value })} placeholder="S, M, L, XL" /></label>
+              <label>Colores (separados por coma)<input value={variants.colores} onChange={(e) => setVariants({ ...variants, colores: e.target.value })} placeholder="Negro, Blanco" /></label>
+            </div>
+            <p className="muted small">Se crean {combos.length} variantes, cada una con su stock. Cargá el stock después con “Reponer”.</p>
+          </>}
+        </fieldset>
+      )}
+
+      {!isGroup && !variants.on && (
+        <div className="row">
+          <label>SKU / código<input value={f.sku} onChange={set('sku')} /></label>
+          <label>Código de barras<input value={f.barcode} onChange={set('barcode')} inputMode="numeric" /></label>
+        </div>
+      )}
+      {!isGroup && <>
+        <div className="row">
+          <label>Costo unitario<input type="number" step="any" min="0" value={f.unit_cost} onChange={set('unit_cost')} required /></label>
+          <label>Precio de venta<input type="number" step="any" min="0" value={f.sale_price} onChange={set('sale_price')} required /></label>
+        </div>
+        <div className="row">
+          <label>Stock mínimo (alerta)<input type="number" step="any" min="0" value={f.min_stock} onChange={set('min_stock')} /></label>
+          {isNew && !variants.on
+            ? <label>Stock inicial<input type="number" step="any" min="0" value={f.initial_stock} onChange={set('initial_stock')} /></label>
+            : !isNew && <label>Stock actual<input value={num(product.stock)} disabled title="Se modifica con compras, ventas o ajustes" /></label>}
+          <label>Unidad
+            <select value={f.unit} onChange={set('unit')}>{UNITS.map((u) => <option key={u} value={u}>{u === 'u' ? 'unidades' : u}</option>)}</select>
+          </label>
+        </div>
+      </>}
+
+      {industrial && !isGroup && (
+        <fieldset className="fieldset">
+          <legend>Seguimiento</legend>
+          <div className="row-inline">
+            {hasModule('lotes') && <label className="check"><input type="checkbox" checked={f.track_lot} onChange={setBool('track_lot')} /> Pide lote</label>}
+            {hasModule('lotes') && <label className="check"><input type="checkbox" checked={f.track_expiry} onChange={setBool('track_expiry')} /> Pide vencimiento</label>}
+            {hasModule('series') && <label className="check"><input type="checkbox" checked={f.track_serial} onChange={setBool('track_serial')} /> Número de serie por unidad</label>}
+          </div>
+        </fieldset>
+      )}
 
       <fieldset className="fieldset">
         <legend>Medidas y peso (para envíos y tiendas online)</legend>
@@ -238,24 +347,58 @@ function ProductForm({ product, business, userId, onDone }) {
           <label>Ancho (cm)<input type="number" step="any" min="0" value={f.width_cm} onChange={set('width_cm')} /></label>
           <label>Alto (cm)<input type="number" step="any" min="0" value={f.height_cm} onChange={set('height_cm')} /></label>
         </div>
-        <div className="row">
-          {ATTRS.map(([k, label]) => (
-            <label key={k}>{label}<input value={f.attributes?.[k] || ''} onChange={setAttr(k)} /></label>
-          ))}
-        </div>
+        {!variants.on && (
+          <div className="row">
+            {ATTRS.map(([k, label]) => (
+              <label key={k}>{label}<input value={f.attributes?.[k] || ''} onChange={setAttr(k)} /></label>
+            ))}
+          </div>
+        )}
       </fieldset>
 
       <label>Descripción
         <textarea rows={3} value={f.description} onChange={set('description')} placeholder="Texto para publicar en tu tienda online" />
       </label>
 
-      <div className="summary">
-        <span>Margen: <b>{margin(price, cost).toFixed(1)}%</b></span>
-        <span>Ganancia por unidad: <b>{money(price - cost, business.currency)}</b></span>
-        {isNew && toNumber(f.initial_stock) > 0 && <span>Inversión inicial: <b>{money(toNumber(f.initial_stock) * cost, business.currency)}</b></span>}
-      </div>
+      {!isGroup && (
+        <div className="summary">
+          <span>Margen: <b>{margin(price, cost).toFixed(1)}%</b></span>
+          <span>Ganancia por unidad: <b>{money(price - cost, business.currency)}</b></span>
+          {isNew && toNumber(f.initial_stock) > 0 && <span>Inversión inicial: <b>{money(toNumber(f.initial_stock) * cost, business.currency)}</b></span>}
+        </div>
+      )}
       {error && <div className="alert">{error}</div>}
-      <button className="btn primary" disabled={busy || uploading}>{busy ? 'Guardando…' : 'Guardar'}</button>
+      <button className="btn primary" disabled={busy || uploading}>{busy ? 'Guardando…' : variants.on ? `Crear ${combos.length} variantes` : 'Guardar'}</button>
+    </form>
+  );
+}
+
+function VariantForm({ group, products, onDone }) {
+  const sample = products.find((p) => p.parent_id === group.id) || group;
+  const [talle, setTalle] = useState('');
+  const [color, setColor] = useState('');
+  const [error, setError] = useState('');
+  async function submit(e) {
+    e.preventDefault();
+    if (!talle.trim() && !color.trim()) return setError('Escribí el talle o el color.');
+    const attrs = { ...(group.attributes || {}), ...(talle.trim() ? { talle: talle.trim() } : {}), ...(color.trim() ? { color: color.trim() } : {}) };
+    const { error: err } = await supabase.from('products').insert({
+      business_id: group.business_id, parent_id: group.id, name: [group.name, talle.trim(), color.trim()].filter(Boolean).join(' · '),
+      category: group.category, brand: group.brand, description: group.description, image_url: group.image_url,
+      unit_cost: sample.unit_cost, sale_price: sample.sale_price, min_stock: sample.min_stock, unit: sample.unit || 'u', attributes: attrs,
+    });
+    if (err) return setError(err.code === '23505' ? 'Esa variante ya existe.' : err.message);
+    onDone();
+  }
+  return (
+    <form className="form" onSubmit={submit}>
+      <div className="row">
+        <label>Talle<input value={talle} onChange={(e) => setTalle(e.target.value)} autoFocus /></label>
+        <label>Color<input value={color} onChange={(e) => setColor(e.target.value)} /></label>
+      </div>
+      <p className="muted small">Copia el costo y el precio de las otras variantes; después los podés editar.</p>
+      {error && <div className="alert">{error}</div>}
+      <button className="btn primary">Agregar</button>
     </form>
   );
 }
