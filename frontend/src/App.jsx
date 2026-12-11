@@ -9,6 +9,7 @@ import Dashboard from './pages/Dashboard.jsx';
 import Products from './pages/Products.jsx';
 import Movements from './pages/Movements.jsx';
 import Settings from './pages/Settings.jsx';
+import OAuthConsent from './pages/OAuthConsent.jsx';
 
 export default function App() {
   const [session, setSession] = useState(undefined);
@@ -21,6 +22,9 @@ export default function App() {
 
   if (session === undefined) return <div className="center muted">Cargando…</div>;
   if (!session) return <Login />;
+
+  // Consentimiento OAuth (ChatGPT y otros conectores): va antes del negocio para no perder la URL
+  if (window.location.pathname.startsWith('/oauth/consent')) return <OAuthConsent />;
 
   return (
     <BusinessProvider session={session}>

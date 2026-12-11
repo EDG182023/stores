@@ -120,3 +120,16 @@ npm install && npm run dev           # http://localhost:5173
 - Fotos de productos con Supabase Storage.
 - Audios por Telegram (transcripción en el servidor).
 - Publicar automáticamente en Mercado Libre / Tiendanube usando el catálogo.
+
+## Conector para ChatGPT (MCP)
+
+La función `supabase/functions/mcp-stock` expone el stock del negocio a ChatGPT (y a cualquier cliente MCP):
+buscar productos, consultar stock, stock bajo, historial, resumen y registrar compras, ventas y ajustes.
+Cada usuario inicia sesión con su cuenta de StockFácil por OAuth; las reglas de acceso y los triggers de
+`movements` aplican igual que en la web y en Telegram. Los movimientos quedan con `source = 'asistente'`
+y `created_by = 'ChatGPT · <email>'`.
+
+- URL: `https://<ref>.supabase.co/functions/v1/mcp-stock` (publicada con `verify_jwt = false`: la función valida el token).
+- Requiere en Supabase: **Authentication → OAuth Server** activado, registro dinámico de clientes y ruta de autorización `/oauth/consent`.
+- La pantalla de consentimiento está en `frontend/src/pages/OAuthConsent.jsx`.
+- Publicar: `supabase functions deploy mcp-stock --no-verify-jwt`
