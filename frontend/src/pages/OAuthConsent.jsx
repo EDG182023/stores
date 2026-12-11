@@ -17,7 +17,16 @@ export default function OAuthConsent() {
       return;
     }
     supabase.auth.oauth.getAuthorizationDetails(authorizationId).then(({ data, error: err }) => {
-      if (err) return setError(err.message);
+      if (err) {
+        // Sesión vencida o cerrada en el servidor (por ejemplo, tras cambiar la contraseña):
+        // se cierra la sesión local y App muestra el login sin perder esta dirección.
+        const msg = `${err.code ?? ''} ${err.message ?? ''}`;
+        if (/session_not_found|session missing|jwt expired|invalid jwt/i.test(msg)) {
+          supabase.auth.signOut({ scope: 'local' });
+          return;
+        }
+        return setError(err.message);
+      }
       if (data && !('authorization_id' in data) && data.redirect_url) {
         // Ya había dado permiso antes: vuelve directo a la aplicación
         window.location.href = data.redirect_url;
