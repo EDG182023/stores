@@ -276,4 +276,7 @@ select t.fails($$select register_document('10000000-0000-0000-0000-00000000000a'
 select t.fails('select * from catalog', 'permission denied', 'anónimo no ve el catálogo');
 reset role;
 select t.invariant();
+-- Borrar un negocio entero (con tickets, lotes y conteos) funciona
+delete from businesses where id = :'biz';
+select t.ok(not exists (select 1 from movements where business_id = :'biz'), 'se puede borrar un negocio con toda su historia');
 \echo '==== TODAS LAS PRUEBAS PASARON ===='

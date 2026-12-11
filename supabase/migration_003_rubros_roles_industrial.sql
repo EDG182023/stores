@@ -693,6 +693,8 @@ declare
   d numeric;
   pname text;
 begin
+  -- Se está borrando el negocio entero: no hay nada que revertir
+  if not exists (select 1 from public.businesses where id = old.business_id) then return old; end if;
   if old.document_id is not null and coalesce(current_setting('stockfacil.voiding', true), '') <> 'on' then
     raise exception 'Este movimiento es parte del % #%: anulalo completo',
       (select case type when 'ticket' then 'ticket' when 'pedido' then 'pedido' when 'conteo' then 'conteo'

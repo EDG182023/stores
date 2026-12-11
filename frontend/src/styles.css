@@ -260,8 +260,9 @@ button.nav-item { background: none; border: 0; font: inherit; cursor: pointer; t
 .rubro .ico { font-size: 24px; }
 .rubro .ttl { font-weight: 700; margin-top: 4px; }
 .mod-list { display: grid; gap: 8px; }
-.mod { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
-.mod input { margin-top: 3px; }
+.mod { display: flex; flex-direction: row; justify-content: flex-start; text-align: left; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.mod input { margin-top: 3px; width: auto; flex: 0 0 auto; }
+.mod > span { flex: 1; }
 .mod.locked { opacity: .6; }
 .pos-grid { display: grid; grid-template-columns: 1.3fr 1fr; gap: 16px; align-items: start; }
 .pick-list { max-height: 60vh; overflow: auto; }
@@ -272,7 +273,7 @@ button.nav-item { background: none; border: 0; font: inherit; cursor: pointer; t
 .cart-line input { width: 100%; }
 .total-big { font-size: 28px; font-weight: 800; }
 .variant td:first-child { padding-left: 34px; }
-.group-row td { background: var(--panel-2); }
+.group-row { background: var(--panel-2); }
 .tick { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .tick input[type=checkbox] { width: 22px; height: 22px; }
 .tick.done .strong { text-decoration: line-through; opacity: .6; }

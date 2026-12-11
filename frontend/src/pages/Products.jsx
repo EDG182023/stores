@@ -113,7 +113,7 @@ export default function Products() {
                         <div className="prod-cell">
                           {!p._variant && (p.image_url ? <img className="thumb" src={p.image_url} alt="" loading="lazy" /> : <div className="thumb empty">{p.is_group ? '🗂️' : '📦'}</div>)}
                           <div>
-                            <div className="strong">{p._variant ? Object.values(p.attributes || {}).join(' · ') || p.name : p.name}</div>
+                            <div className="strong">{p._variant ? variantLabel(p) : p.name}</div>
                             <div className="muted small">
                               {p.is_group ? `${p._children.length} variantes` : [p.sku, p._variant ? null : p.category, p._variant ? null : p.brand,
                                 ...(p._variant ? [] : Object.values(p.attributes || {})),
@@ -172,6 +172,13 @@ export default function Products() {
     </div>
   );
 }
+
+/** "M · Negro": talle, color y después el resto (jsonb no conserva el orden) */
+const variantLabel = (p) => {
+  const a = p.attributes || {};
+  const v = [a.talle, a.color, ...Object.entries(a).filter(([k]) => !['talle', 'color'].includes(k)).map(([, x]) => x)].filter(Boolean);
+  return v.join(' · ') || p.name;
+};
 
 const splitList = (s) => String(s || '').split(/[,;/]/).map((x) => x.trim()).filter(Boolean);
 

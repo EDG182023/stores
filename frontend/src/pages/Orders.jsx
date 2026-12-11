@@ -141,7 +141,9 @@ function Picking({ id, business, onDone }) {
   useEffect(() => { load(); }, [load]);
 
   async function pick(line, qty) {
-    try { await rpc('set_line_picked', { p_line: line.line_id, p_qty: qty }); load(); } catch (e) { setError(e.message); }
+    // Se marca al instante; si la base lo rechaza, se recarga y se muestra el error
+    setData((d) => ({ ...d, lines: d.lines.map((x) => (x.line_id === line.line_id ? { ...x, picked: qty } : x)) }));
+    try { await rpc('set_line_picked', { p_line: line.line_id, p_qty: qty }); } catch (e) { setError(e.message); load(); }
   }
   async function dispatch() {
     if (!confirm('¿Despachar? Se registra la venta y se descuenta el stock.')) return;
