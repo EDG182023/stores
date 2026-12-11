@@ -24,7 +24,7 @@ export default function Movements() {
     if (filter !== 'todos') q = q.eq('type', filter);
     const [{ data: m }, { data: p }] = await Promise.all([
       q,
-      supabase.from('products').select('*').eq('business_id', business.id).eq('active', true).order('name'),
+      supabase.from('products').select('*').eq('business_id', business.id).eq('active', true).eq('is_group', false).order('name'),
     ]);
     setRows(m || []);
     setProducts(p || []);
@@ -41,10 +41,16 @@ export default function Movements() {
   }, { in: 0, out: 0 }), [rows]);
 
   async function remove(r) {
+    if (r.document_id) {
+      if (!confirm('Este movimiento es parte de un ticket o documento. ¿Anularlo completo? El stock se revierte automáticamente.')) return;
+      const { error } = await supabase.rpc('void_document', { p_document: r.document_id });
+      if (error) alert(error.message);
+      return load();
+    }
     if (!confirm('¿Eliminar este movimiento? El stock se revierte automáticamente.')) return;
     const { error } = await supabase.from('movements').delete().eq('id', r.id);
     if (error) alert(error.message);
-    load();
+    return load();
   }
 
   return (
@@ -84,7 +90,7 @@ export default function Movements() {
                       <td className="nowrap">{dateTime(r.created_at)}</td>
                       <td><span className={`badge ${t.cls}`}>{t.icon} {t.label}</span></td>
                       <td>
-                        <div className="strong">{r.products?.name || r.note || '—'}</div>
+                        <div className="strong">{r.products?.name || r.note || '—'}{r.lot ? <span className="muted small"> · lote {r.lot}</span> : null}{r.serial ? <span className="muted small"> · serie {r.serial}</span> : null}</div>
                         {r.products && r.note && <div className="muted small">{r.note}</div>}
                       </td>
                       <td className="r">{r.product_id ? num(r.quantity) : ''}</td>

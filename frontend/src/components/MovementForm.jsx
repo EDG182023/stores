@@ -65,7 +65,7 @@ export default function MovementForm({ products, initialType = 'venta', initialP
     <form onSubmit={submit} className="form">
       {!lockType && (
         <div className="segmented">
-          {Object.entries(MOVE_TYPES).map(([k, t]) => (
+          {Object.entries(MOVE_TYPES).filter(([k]) => k !== 'transferencia').map(([k, t]) => (
             <button type="button" key={k} className={type === k ? 'on' : ''} onClick={() => { setType(k); setPrice(''); }}>
               {t.icon} {t.label}
             </button>

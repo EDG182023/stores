@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useBusiness } from '../lib/BusinessContext.jsx';
-import { apiPost, notifyDataChanged } from '../lib/api.js';
+import { apiDelete, apiGet, apiPost, notifyDataChanged } from '../lib/api.js';
 
 const blobToBase64 = (blob) => new Promise((resolve, reject) => {
   const r = new FileReader();
@@ -12,7 +12,6 @@ const REC_TYPES = ['audio/ogg;codecs=opus', 'audio/webm;codecs=opus', 'audio/web
 import { uploadImage } from '../lib/images.js';
 
 const SR = typeof window !== 'undefined' ? (window.SpeechRecognition || window.webkitSpeechRecognition) : null;
-const STORE_KEY = 'stockfacil-chat';
 
 const SUGGESTIONS = [
   '¿Cómo vengo este mes?',
@@ -22,8 +21,6 @@ const SUGGESTIONS = [
   'Me llegaron 10 unidades de ',
 ];
 
-const load = () => { try { return JSON.parse(localStorage.getItem(STORE_KEY)) || []; } catch { return []; } };
-const save = (m) => { try { localStorage.setItem(STORE_KEY, JSON.stringify(m.slice(-40))); } catch { /* sin storage */ } };
 
 /** Markdown mínimo: **negrita**, listas con "- " y saltos de línea */
 function Rich({ text }) {
@@ -39,7 +36,8 @@ function Rich({ text }) {
 
 export default function Assistant({ open, onClose }) {
   const { business } = useBusiness();
-  const [messages, setMessages] = useState(load);
+  const [messages, setMessages] = useState([]);
+  const [loadedFor, setLoadedFor] = useState(null);
   const [input, setInput] = useState('');
   const [photo, setPhoto] = useState(null); // { url, preview }
   const [busy, setBusy] = useState(false);
@@ -51,7 +49,13 @@ export default function Assistant({ open, onClose }) {
   const inputRef = useRef(null);
   const fileRef = useRef(null);
 
-  useEffect(() => { save(messages); }, [messages]);
+  // El historial se guarda en el servidor (por usuario y negocio): se ve igual en la compu y en el celular
+  useEffect(() => {
+    if (!open || loadedFor === business.id) return;
+    setLoadedFor(business.id);
+    setMessages([]);
+    apiGet('/api/chat/history').then((r) => setMessages(r.messages || []), () => {});
+  }, [open, business.id, loadedFor]);
   useEffect(() => { listRef.current?.scrollTo({ top: 1e9, behavior: 'smooth' }); }, [messages, busy, open]);
   useEffect(() => { if (open) setTimeout(() => inputRef.current?.focus(), 50); }, [open]);
 
@@ -60,14 +64,13 @@ export default function Assistant({ open, onClose }) {
     if ((!text && !photo) || busy) return;
     setError('');
     const userMsg = { role: 'user', content: text, image: photo?.url };
-    const history = messages.map(({ role, content, image }) => ({ role, content: (image ? '[foto] ' : '') + content }));
     setMessages((m) => [...m, userMsg]);
     setInput('');
     const imageUrl = photo?.url;
     setPhoto(null);
     setBusy(true);
     try {
-      const out = await apiPost('/api/chat', { message: text, history, image_url: imageUrl });
+      const out = await apiPost('/api/chat', { message: text, image_url: imageUrl });
       setMessages((m) => [...m, { role: 'assistant', content: out.reply }]);
       if (out.changed) notifyDataChanged();
     } catch (e) {
@@ -166,6 +169,7 @@ export default function Assistant({ open, onClose }) {
   function clear() {
     if (messages.length && !confirm('¿Borrar la conversación?')) return;
     setMessages([]);
+    apiDelete('/api/chat/history').catch(() => {});
   }
 
   if (!open) return null;
