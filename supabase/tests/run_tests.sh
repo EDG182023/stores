@@ -27,4 +27,7 @@ t test_004.sql
 run migration_005_suscripciones.sql -1
 run migration_005_suscripciones.sql -1
 t test_005.sql
+run migration_006_pedidos_cabecera.sql -1
+run migration_006_pedidos_cabecera.sql -1
+t test_006.sql
 rm -rf "$TMP"

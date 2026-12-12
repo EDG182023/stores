@@ -3,7 +3,7 @@
 import { chat, aiEnabled, imageDataUrl } from './llm.js';
 import {
   UserError, searchProducts, getProduct, createProduct, updateProduct, insertMovement,
-  dashboard, lastMovements, deleteMovement, registerDocument, voidDocument, myDay, replenishment,
+  dashboard, lastMovements, deleteMovement, registerDocument, createOrder, voidDocument, myDay, replenishment,
   stockDetail, findLocation, openOrders, dispatchOrder, loadHistory, saveHistory,
 } from './actions.js';
 import { can, hasModule } from './access.js';
@@ -198,10 +198,13 @@ function toolsFor(access) {
     if (c('pedidos')) {
       tools.push({
         name: 'crear_pedido',
-        description: 'Carga un pedido de un cliente (no descuenta stock hasta despacharlo).',
+        description: 'Carga un pedido de un cliente (no descuenta stock hasta despacharlo). Si el usuario lo dice, guardá a quién se entrega, teléfono, dirección y fecha; no los pidas si no hacen falta.',
         input_schema: {
           type: 'object',
-          properties: { cliente: s('Cliente'), items: { type: 'array', items: { type: 'object', properties: ITEM_BASE, required: ['producto_id', 'cantidad'] }, minItems: 1 }, nota: s('Nota') },
+          properties: {
+            cliente: s('Cliente o destinatario'), telefono: s('Teléfono o contacto de quien recibe (opcional)'),
+            direccion: s('Dirección de entrega (opcional)'), fecha_entrega: s('Fecha de entrega AAAA-MM-DD (opcional)'),
+            items: { type: 'array', items: { type: 'object', properties: ITEM_BASE, required: ['producto_id', 'cantidad'] }, minItems: 1 }, nota: s('Nota') },
           required: ['items'],
         },
       });
@@ -422,13 +425,18 @@ async function runTool(name, input, ctx) {
       return {
         text: toolResultText(list.map((d) => ({
           id: d.id, numero: d.number, estado: d.status, cliente: d.party, total: Number(d.total),
+          telefono: d.contact || undefined, direccion: d.delivery_address || undefined,
+          fecha_entrega: d.delivery_date || undefined, nota: d.note || undefined,
           items: d.document_lines.map((l) => `${Number(l.quantity)} × ${l.product_name}${Number(l.picked) ? ` (preparado ${Number(l.picked)})` : ''}`),
         }))),
       };
     }
     case 'crear_pedido': {
       const lines = await toLines(bid, input.items);
-      const d = await registerDocument(bid, 'pedido', lines, { party: input.cliente, note: input.nota, ...docCtx });
+      const d = await createOrder(bid, lines, {
+        party: input.cliente, contact: input.telefono, delivery_address: input.direccion,
+        delivery_date: input.fecha_entrega, note: input.nota,
+      }, docCtx);
       ctx.changed = true;
       return { text: toolResultText({ ok: true, pedido_id: d.document_id, numero: d.number, total: Number(d.total) }) };
     }
