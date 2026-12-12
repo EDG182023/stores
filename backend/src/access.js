@@ -1,6 +1,9 @@
 // Acceso de un usuario a un negocio: rol, permisos y módulos.
 // La fuente de verdad es la base (función member_access de migration_003); acá sólo se consulta.
 import { supabase } from './supabase.js';
+import { readOnlyIfDisabled } from './readonly.js';
+
+export { readOnlyIfDisabled, DISABLED_TEXT } from './readonly.js';
 
 export const ROLE_LABEL = { dueno: 'Dueño', vendedor: 'Vendedor', deposito: 'Depósito' };
 
@@ -9,7 +12,7 @@ export async function getAccess(businessId, userId) {
   if (!businessId || !userId) return null;
   const { data, error } = await supabase.rpc('member_access', { p_business: businessId, p_user: userId });
   if (error) throw new Error(`No se pudo leer el acceso (¿corriste migration_003?): ${error.message}`);
-  return data;
+  return readOnlyIfDisabled(data);
 }
 
 export const can = (access, perm) => Boolean(access?.perms?.includes(perm));
@@ -24,3 +27,4 @@ export async function resolveBusiness(userId, wantedId) {
   const list = (data || []).map((m) => m.businesses).filter(Boolean);
   return list.find((b) => b.id === wantedId) || list[0] || null;
 }
+

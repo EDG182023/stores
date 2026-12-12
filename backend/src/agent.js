@@ -232,7 +232,7 @@ function systemPrompt(business, access) {
   const hoy = new Date().toLocaleString('es-AR', { timeZone: TZ, dateStyle: 'full', timeStyle: 'short' });
   const mods = (access.modules || []).join(', ');
   return `Sos el asistente de gestión de "${business.name}", un negocio que usa StockFácil. Moneda: ${business.currency}. Ahora: ${hoy}.
-Quien te escribe es ${ROLE_TEXT[access.role] || access.role}. Módulos activos: ${mods}.
+Quien te escribe es ${ROLE_TEXT[access.role] || access.role}. Módulos activos: ${mods}.${access.readonly ? '\nIMPORTANTE: la tienda está desactivada por StockFácil' + (access.disabled_reason ? ' (' + access.disabled_reason + ')' : '') + '. Sólo podés consultar; si piden cargar o vender, explicá que tienen que contactar a StockFácil para reactivarla.' : ''}
 
 Tu trabajo: ejecutar lo que te piden con las herramientas disponibles y responder preguntas sobre el negocio. Nunca inventes datos: consultá con las herramientas. Si algo no está entre tus herramientas, decí que no tenés permiso o que ese módulo no está activo.
 

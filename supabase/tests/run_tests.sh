@@ -15,7 +15,11 @@ run schema.sql
 run migration_002_asistente_fotos.sql
 run legacy_seed.sql
 run migration_003_rubros_roles_industrial.sql -1
+run migration_004_admin_plataforma.sql -1
 run migration_003_rubros_roles_industrial.sql -1
-su postgres -c "psql -q -X -t -v ON_ERROR_STOP=1 -d $DB -f $TMP/test_003.sql" 2>&1 \
-  | grep -E "ok  |ERROR|FALLÓ|PASARON|CONTEXT" | sed "s/^psql:[^ ]* NOTICE:  //"
+run migration_004_admin_plataforma.sql -1
+for t in test_003.sql test_004.sql; do
+  su postgres -c "psql -q -X -t -v ON_ERROR_STOP=1 -d $DB -f $TMP/$t" 2>&1 \
+    | grep -E "ok  |ERROR|FALLÓ|PASARON|CONTEXT" | sed "s/^psql:[^ ]* NOTICE:  //"
+done
 rm -rf "$TMP"

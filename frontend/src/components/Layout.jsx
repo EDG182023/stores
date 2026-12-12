@@ -6,7 +6,7 @@ import { ROLES } from '../lib/format.js';
 import Assistant from './Assistant.jsx';
 
 export default function Layout({ screens }) {
-  const { business, businesses, session, role, hasModule, switchBusiness } = useBusiness();
+  const { business, businesses, session, role, hasModule, switchBusiness, access } = useBusiness();
   const [chatOpen, setChatOpen] = useState(false);
   const [unread, setUnread] = useState(0);
   const nav = screens.filter((s) => !s.hidden);
@@ -67,7 +67,14 @@ export default function Layout({ screens }) {
           <button className="btn ghost small" onClick={() => supabase.auth.signOut()}>Cerrar sesión</button>
         </div>
       </aside>
-      <main className="main"><Outlet /></main>
+      <main className="main">
+        {access?.active === false && (
+          <div className="disabled-banner" role="alert">
+            ⛔ La tienda está desactivada{access.disabled_reason ? ` (${access.disabled_reason})` : ''}. Podés ver tus datos, pero no vender ni cargar nada. Contactá a StockFácil para reactivarla.
+          </div>
+        )}
+        <Outlet />
+      </main>
 
       {assistant && !chatOpen && (
         <button className="fab" onClick={() => setChatOpen(true)} title="Abrir asistente">✨<span>Asistente</span></button>

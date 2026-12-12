@@ -13,6 +13,7 @@ export function BusinessProvider({ session, children }) {
   const [access, setAccess] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
 
   const loadAccess = useCallback(async (b) => {
     if (!b) { setAccess(null); return; }
@@ -31,6 +32,7 @@ export function BusinessProvider({ session, children }) {
   const reload = useCallback(async (preferId) => {
     // Invitaciones pendientes para este email: se aceptan solas al entrar
     await supabase.rpc('accept_invites').then(() => {}, () => {});
+    supabase.rpc('is_platform_admin').then(({ data }) => setIsPlatformAdmin(data === true), () => {});
     const { data, error: err } = await supabase.from('business_members')
       .select(`role, created_at, businesses(${BUSINESS_FIELDS})`)
       .eq('user_id', session.user.id).order('created_at');
@@ -62,16 +64,20 @@ export function BusinessProvider({ session, children }) {
   }, [memberships, select]);
 
   const value = useMemo(() => {
-    const perms = access?.perms || [];
+    // Tienda desactivada por StockFácil: sólo lectura (la base igual rechaza las escrituras)
+    const disabled = access?.active === false;
+    const perms = (access?.perms || []).filter((p) => !disabled || p === 'ver_costos');
     const modules = access?.modules || business?.modules || [];
     return {
       session, business, businesses: memberships, access, loading, error, reload, setBusiness, switchBusiness,
       role: access?.role,
+      disabled,
+      isPlatformAdmin,
       can: (p) => perms.includes(p),
       hasModule: (m) => modules.includes(m),
       isIndustrial: business?.plan === 'industrial',
     };
-  }, [session, business, memberships, access, loading, error, reload, setBusiness, switchBusiness]);
+  }, [session, business, memberships, access, loading, error, reload, setBusiness, switchBusiness, isPlatformAdmin]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

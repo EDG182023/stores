@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase.js';
 import { useBusiness } from '../lib/BusinessContext.jsx';
 import { BUSINESS_FIELDS } from '../lib/BusinessContext.jsx';
-import { CURRENCIES, ROLES, dateTime } from '../lib/format.js';
+import { CURRENCIES, ROLES, dateTime, money, dateOnly } from '../lib/format.js';
 import { API_URL, rpc } from '../lib/api.js';
 import Modal from '../components/Modal.jsx';
 import { NewBusinessForm } from './Onboarding.jsx';
@@ -138,6 +138,7 @@ export default function Settings() {
         </div>
       </div>
 
+      {role === 'dueno' && <SubscriptionCard business={business} />}
       {owner && <ModulesCard />}
       {can('usuarios') && <UsersCard />}
       {owner && <IntegrationCard business={business} />}
@@ -379,5 +380,48 @@ function IntegrationCard({ business }) {
         </div>
       )}
     </div>
+  );
+}
+
+const SUB_STATUS = { trial: 'Prueba gratis', activa: 'Activa', pausada: 'Pausada', vencida: 'Vencida', suspendida: 'Suspendida', cancelada: 'Cancelada' };
+const PAY_STATUS = { pendiente: 'Pendiente', pagado: 'Pagado', rechazado: 'Rechazado', anulado: 'Anulado' };
+
+/** Suscripción y estado de cuenta del negocio (sólo lectura para el dueño) */
+function SubscriptionCard({ business }) {
+  const [sub, setSub] = useState(undefined);
+  const [rows, setRows] = useState([]);
+  useEffect(() => {
+    supabase.from('subscriptions').select('*').eq('business_id', business.id).maybeSingle()
+      .then(({ data, error }) => setSub(error ? null : data));
+    supabase.from('payments').select('*').eq('business_id', business.id).neq('status', 'anulado')
+      .order('period', { ascending: false }).limit(12).then(({ data }) => setRows(data || []));
+  }, [business.id]);
+  if (!sub) return null; // sin migration_004 o sin suscripción
+  const pending = rows.filter((r) => r.status === 'pendiente').reduce((s, r) => s + Number(r.amount), 0);
+  return (
+    <section className="card">
+      <h2>Suscripción</h2>
+      <dl className="stats">
+        <div><dt>Plan</dt><dd>{sub.plan}</dd></div>
+        <div><dt>Estado</dt><dd>{SUB_STATUS[sub.status] || sub.status}{sub.status === 'trial' && sub.trial_ends_at ? ` hasta el ${dateOnly(sub.trial_ends_at)}` : ''}</dd></div>
+        {Number(sub.amount) > 0 && <div><dt>Abono mensual</dt><dd>{money(sub.amount, sub.currency)}</dd></div>}
+        <div><dt>Saldo pendiente</dt><dd className={pending > 0 ? 'text-red' : ''}>{money(pending, sub.currency)}</dd></div>
+      </dl>
+      {rows.length > 0 && (
+        <table className="table compact" style={{ marginTop: 12 }}>
+          <thead><tr><th>Mes</th><th>Concepto</th><th className="r">Monto</th><th>Estado</th></tr></thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.id}>
+                <td>{new Date(`${r.period}T12:00:00`).toLocaleDateString('es-AR', { month: 'short', year: 'numeric' })}</td>
+                <td>{r.concept}</td>
+                <td className="r">{money(r.amount, r.currency)}</td>
+                <td>{PAY_STATUS[r.status] || r.status}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
   );
 }

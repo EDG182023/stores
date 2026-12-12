@@ -7,7 +7,7 @@ import {
   UserError, fail, findProduct, registerDocument, voidDocument, myDay, deleteMovement,
 } from './actions.js';
 import { runAgent, aiEnabled } from './agent.js';
-import { getAccess, can, hasModule, ROLE_LABEL } from './access.js';
+import { getAccess, can, hasModule, ROLE_LABEL, DISABLED_TEXT } from './access.js';
 import { transcribe } from './llm.js';
 
 const TZ = process.env.TZ_NEGOCIO || 'America/Argentina/Buenos_Aires';
@@ -17,6 +17,7 @@ const FRONTEND_URL = process.env.FRONTEND_URL || '';
 export function helpFor(access) {
   const c = (p) => !access || can(access, p);
   const parts = ['<b>📦 StockFácil — comandos</b>'];
+  if (access?.readonly) parts.push(esc(DISABLED_TEXT(access)));
   const prod = [];
   if (c('productos')) prod.push('/alta Nombre | cantidad | costo | precio [| stock mín]\n   <i>ej: /alta Remera negra | 10 | 5000 | 9500 | 3</i>');
   if (c('reponer')) prod.push('/compra Producto | cantidad [| costo unitario]\n   <i>reponer stock</i>');
@@ -135,6 +136,7 @@ export function createBot(token) {
     }
     const perms = [].concat(perm || []);
     if (perms.length && !perms.some((p) => can(ctx.state.access, p))) {
+      if (ctx.state.access.readonly) return ctx.reply(DISABLED_TEXT(ctx.state.access));
       return html(ctx, `⛔ Tu usuario (${esc(ROLE_LABEL[ctx.state.access.role] || ctx.state.access.role)}) no puede usar /${name}.`);
     }
     try {

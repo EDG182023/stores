@@ -17,6 +17,7 @@ import Counts from './pages/Counts.jsx';
 import Audit from './pages/Audit.jsx';
 import Notifications from './pages/Notifications.jsx';
 import OAuthConsent from './pages/OAuthConsent.jsx';
+import Admin from './pages/Admin.jsx';
 
 export default function App() {
   const [session, setSession] = useState(undefined);
@@ -41,7 +42,7 @@ export default function App() {
 }
 
 /** Pantallas disponibles según rol y módulos (el menú usa la misma lista) */
-export function screens({ can, hasModule }) {
+export function screens({ can, hasModule, isPlatformAdmin }) {
   const s = [];
   if (can('ver_costos')) s.push({ path: '/', label: 'Dashboard', icon: '📊', element: <Dashboard /> });
   if (can('vender')) s.push({ path: '/vender', label: 'Vender', icon: '🛒', element: <Sell /> });
@@ -53,6 +54,7 @@ export function screens({ can, hasModule }) {
   if (can('ver_costos')) s.push({ path: '/movimientos', label: 'Movimientos', icon: '🧾', element: <Movements /> });
   if (hasModule('auditoria') && can('ver_costos')) s.push({ path: '/auditoria', label: 'Auditoría', icon: '🕵️', element: <Audit /> });
   if (hasModule('notificaciones')) s.push({ path: '/avisos', label: 'Avisos', icon: '🔔', element: <Notifications />, hidden: true });
+  if (isPlatformAdmin) s.push({ path: '/admin', label: 'Administración', icon: '🛡️', element: <Admin /> });
   s.push({ path: '/configuracion', label: 'Ajustes', icon: '⚙️', element: <Settings /> });
   return s;
 }
@@ -62,7 +64,11 @@ function Shell() {
   const { business, access, loading, error } = ctx;
   if (loading) return <div className="center muted">Cargando negocio…</div>;
   if (error && !business) return <div className="center"><div className="alert">{error}</div></div>;
-  if (!business) return <Onboarding />;
+  if (!business) {
+    // El administrador sin negocio propio igual puede entrar a Administración
+    if (ctx.isPlatformAdmin && window.location.pathname.startsWith('/admin')) return <div className="main"><Admin /></div>;
+    return <Onboarding />;
+  }
   if (!access) return <div className="center muted">Cargando permisos…</div>;
 
   const list = screens(ctx);

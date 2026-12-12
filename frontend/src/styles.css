@@ -286,3 +286,13 @@ button.nav-item { background: none; border: 0; font: inherit; cursor: pointer; t
   .nav-item { flex: 0 0 auto; }
   .pos-grid { grid-template-columns: 1fr; }
 }
+
+/* Administración */
+.clickable { cursor: pointer; }
+.text-red { color: var(--red); }
+.admin-detail { display: flex; flex-direction: column; gap: 14px; }
+.admin-tab { display: flex; flex-direction: column; gap: 12px; }
+.admin-tab h3 { margin: 0 0 6px; }
+.admin-tab .row-inline input { min-width: 140px; }
+.disabled-banner { background: color-mix(in srgb, var(--red) 12%, transparent); color: var(--red); padding: 10px 14px; border-radius: 10px; font-weight: 600; margin-bottom: 14px; }
+.tone-yellow { border-top-color: var(--yellow); }
