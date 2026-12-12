@@ -4,6 +4,7 @@ import { runAgent, aiEnabled } from './agent.js';
 import { transcribe } from './llm.js';
 import { getAccess, resolveBusiness } from './access.js';
 import { loadHistory } from './actions.js';
+import { billing, billingEnabled, webhook } from './billing.js';
 
 export const api = express.Router();
 
@@ -39,7 +40,11 @@ async function auth(req, res, next) {
   }
 }
 
-api.get('/status', (_req, res) => res.json({ ai: aiEnabled() }));
+api.get('/status', (_req, res) => res.json({ ai: aiEnabled(), billing: billingEnabled() }));
+
+// ---------- Plan y cobros (Mercado Pago) ----------
+api.post('/billing/webhook', webhook);   // sin sesión: lo llama Mercado Pago
+api.use('/billing', auth, billing);
 
 // ---------- Asistente ----------
 api.post('/chat', auth, async (req, res) => {

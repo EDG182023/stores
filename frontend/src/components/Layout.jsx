@@ -6,7 +6,7 @@ import { ROLES } from '../lib/format.js';
 import Assistant from './Assistant.jsx';
 
 export default function Layout({ screens }) {
-  const { business, businesses, session, role, hasModule, switchBusiness, access } = useBusiness();
+  const { business, businesses, session, role, hasModule, switchBusiness, access, can } = useBusiness();
   const [chatOpen, setChatOpen] = useState(false);
   const [unread, setUnread] = useState(0);
   const nav = screens.filter((s) => !s.hidden);
@@ -29,6 +29,15 @@ export default function Layout({ screens }) {
     window.addEventListener('stockfacil:avisos', loadUnread);
     return () => { supabase.removeChannel(ch); window.removeEventListener('stockfacil:avisos', loadUnread); };
   }, [alerts, business.id, loadUnread]);
+
+  // Aviso de prueba gratis o cuenta en solo lectura
+  const [sub, setSub] = useState(null);
+  useEffect(() => {
+    supabase.from('subscriptions').select('status, trial_ends_at').eq('business_id', business.id).maybeSingle()
+      .then(({ data }) => setSub(data || null), () => setSub(null));
+  }, [business.id]);
+  const trialDays = sub?.status === 'trial' && sub.trial_ends_at
+    ? Math.ceil((new Date(`${sub.trial_ends_at}T23:59:59`) - new Date()) / 86400000) : null;
 
   const item = (n) => (
     <NavLink key={n.path} to={n.path} end={n.path === '/'} className={({ isActive }) => `nav-item${isActive ? ' active' : ''}`}>
@@ -64,13 +73,24 @@ export default function Layout({ screens }) {
         <div className="sidebar-foot">
           <div className="muted small ellipsis">{session.user.email}</div>
           <Link className="btn ghost small" to="/configuracion">Mi cuenta</Link>
+          {can('configurar') && <Link className="btn ghost small" to="/plan">Plan y facturación</Link>}
           <button className="btn ghost small" onClick={() => supabase.auth.signOut()}>Cerrar sesión</button>
         </div>
       </aside>
       <main className="main">
-        {access?.active === false && (
+        {access?.active === false ? (
           <div className="disabled-banner" role="alert">
-            ⛔ La tienda está desactivada{access.disabled_reason ? ` (${access.disabled_reason})` : ''}. Podés ver tus datos, pero no vender ni cargar nada. Contactá a StockFácil para reactivarla.
+            {/^(Pago|Prueba):/.test(access.disabled_reason || '') ? (
+              <>🔒 La cuenta está en solo lectura ({access.disabled_reason.replace(/^(Pago|Prueba):\s*/, '')}). Podés ver tus datos, no se borró nada.
+                {can('configurar') && <> <Link className="btn primary small" to="/plan">Elegir plan</Link></>}</>
+            ) : (
+              <>⛔ La tienda está desactivada{access.disabled_reason ? ` (${access.disabled_reason})` : ''}. Podés ver tus datos, pero no vender ni cargar nada. Contactá a StockFácil para reactivarla.</>
+            )}
+          </div>
+        ) : trialDays !== null && trialDays <= 14 && (
+          <div className="trial-bar">
+            <span>🎁 Prueba gratis: {trialDays > 0 ? `te quedan ${trialDays} días` : 'termina hoy'}.</span>
+            {can('configurar') && <Link className="btn primary small" to="/plan">Ver planes</Link>}
           </div>
         )}
         <Outlet />
