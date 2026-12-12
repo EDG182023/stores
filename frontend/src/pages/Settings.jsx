@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase.js';
 import { useBusiness } from '../lib/BusinessContext.jsx';
 import { BUSINESS_FIELDS } from '../lib/BusinessContext.jsx';
-import { CURRENCIES, ROLES, dateTime, money, dateOnly } from '../lib/format.js';
+import { CURRENCIES, ROLES, TASKS, dateTime, money, dateOnly } from '../lib/format.js';
 import { API_URL, rpc } from '../lib/api.js';
 import Modal from '../components/Modal.jsx';
 import { NewBusinessForm } from './Onboarding.jsx';
@@ -268,7 +268,7 @@ function ModulesCard() {
 }
 
 function UsersCard() {
-  const { business, session, hasModule, isIndustrial } = useBusiness();
+  const { business, session, hasModule, hasDepot } = useBusiness();
   const [members, setMembers] = useState([]);
   const [invites, setInvites] = useState([]);
   const [email, setEmail] = useState('');
@@ -299,6 +299,13 @@ function UsersCard() {
     const { error } = await supabase.from('business_members').update({ role: r }).eq('business_id', business.id).eq('user_id', m.user_id);
     if (error) setMsg({ ok: false, text: error.message }); load();
   }
+  async function toggleTask(m, task) {
+    const cur = m.tasks || TASKS.map(([k]) => k);
+    const tasks = cur.includes(task) ? cur.filter((x) => x !== task) : [...cur, task];
+    const { error } = await supabase.from('business_members').update({ tasks }).eq('business_id', business.id).eq('user_id', m.user_id);
+    if (error) setMsg({ ok: false, text: /tasks/.test(error.message) ? 'Falta correr migration_008 en Supabase.' : error.message });
+    load();
+  }
   async function remove(m) {
     if (!confirm(`¿Quitar a ${m.email || 'este usuario'} del negocio?`)) return;
     const { error } = await supabase.from('business_members').delete().eq('business_id', business.id).eq('user_id', m.user_id);
@@ -307,14 +314,24 @@ function UsersCard() {
   async function cancelInvite(i) {
     await supabase.from('business_invites').delete().eq('id', i.id); load();
   }
-  const roles = Object.entries(ROLES).filter(([k]) => k !== 'deposito' || isIndustrial);
+  // Encargado y Operario sólo si el negocio usa algo de depósito
+  const roles = Object.entries(ROLES).filter(([k]) => !['encargado', 'deposito'].includes(k) || hasDepot);
   return (
     <div className="card">
       <h3>👥 Usuarios</h3>
       <ul className="list">
         {members.map((m) => (
           <li key={m.user_id}>
-            <span>{m.email || m.user_id}{m.user_id === session.user.id ? ' (vos)' : ''}</span>
+            <span>
+              {m.email || m.user_id}{m.user_id === session.user.id ? ' (vos)' : ''}
+              {m.role === 'deposito' && (
+                <span className="tasks-check" aria-label="Tareas">
+                  {TASKS.map(([k, l, i]) => (
+                    <label key={k}><input type="checkbox" checked={(m.tasks || TASKS.map(([x]) => x)).includes(k)} onChange={() => toggleTask(m, k)} /> {i} {l}</label>
+                  ))}
+                </span>
+              )}
+            </span>
             <span className="row-inline">
               <select value={m.role} onChange={(e) => changeRole(m, e.target.value)} aria-label="Rol">
                 {roles.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
@@ -335,7 +352,7 @@ function UsersCard() {
         <label>Rol<select value={role} onChange={(e) => setRole(e.target.value)}>{roles.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
         <button className="btn primary">Invitar</button>
       </form>
-      <p className="muted small">Vendedor: vende, ve stock y precios, anula sus ventas del día. No ve costos ni ganancias.{isIndustrial ? ' Depósito: recepciones, transferencias, picking y conteos.' : ''}</p>
+      <p className="muted small">Vendedor: vende, ve stock y precios, anula sus ventas del día. No ve costos ni ganancias.{hasDepot ? ' Encargado: maneja el depósito (recepción, picking, conteos, ajustes, posiciones y reglas), sin costos ni caja. Operario: hace sólo las tareas que le tildes (recibir, preparar pedidos, contar, mover) desde el celular.' : ''}</p>
       {msg && <div className={msg.ok ? 'notice' : 'alert'}>{msg.text}</div>}
     </div>
   );

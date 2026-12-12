@@ -307,6 +307,66 @@ button.nav-item { background: none; border: 0; font: inherit; cursor: pointer; t
 .trial-bar { background: color-mix(in srgb, var(--blue) 12%, transparent); padding: 8px 14px; border-radius: 10px; margin-bottom: 12px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .trial-bar.red { background: color-mix(in srgb, var(--red) 12%, transparent); }
 
+/* ---------- WMS: escáner, posiciones, picking y rótulos ---------- */
+.scanner { display: flex; flex-direction: column; gap: 8px; }
+.scanner-row { display: flex; gap: 8px; }
+.scan-input { max-width: none; font-size: 17px; padding: 12px 14px; letter-spacing: .02em; }
+.camera video { width: 100%; max-height: 260px; object-fit: cover; border-radius: 12px; background: #000; }
+.stop { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.stop.current { border-color: var(--primary); box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 25%, transparent); }
+.stop.done { opacity: .55; }
+.stop-head { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.stop-code { font-size: 20px; font-weight: 800; letter-spacing: .02em; }
+.stop-seq { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 999px; background: var(--primary); color: #fff; font-weight: 700; font-size: 13px; }
+.stop-item { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 6px 0; border-top: 1px dashed var(--line); }
+.stop-item .qty { font-size: 18px; font-weight: 800; }
+.progress { height: 8px; background: var(--panel-2); border-radius: 999px; overflow: hidden; }
+.progress > div { height: 100%; background: var(--green); transition: width .2s; }
+.flash { padding: 10px 12px; border-radius: 10px; font-weight: 600; }
+.flash.ok { background: color-mix(in srgb, var(--green) 14%, transparent); color: var(--green); }
+.flash.err { background: color-mix(in srgb, var(--red) 14%, transparent); color: var(--red); }
+.rule { display: flex; justify-content: space-between; gap: 10px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip { border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 12.5px; cursor: pointer; }
+.chip.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+.barcode { max-width: 100%; height: auto; }
+.labels-preview { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; max-height: 50vh; overflow: auto; }
+.label { border: 1px dashed var(--line); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; align-items: center; gap: 2px; background: #fff; color: #000; text-align: center; break-inside: avoid; }
+.label .l-code { font-size: 22px; font-weight: 800; letter-spacing: .03em; }
+.label .l-name { font-size: 11px; }
+.label.big .l-code { font-size: 40px; }
+.print-area { display: none; }
+@media print {
+  body.printing-labels * { visibility: hidden !important; }
+  body.printing-labels .print-area, body.printing-labels .print-area * { visibility: visible !important; }
+  body.printing-labels .print-area { display: grid; position: absolute; inset: 0 auto auto 0; width: 100%; gap: 4mm; padding: 0; }
+  body.printing-labels .print-area.small { grid-template-columns: repeat(3, 1fr); }
+  body.printing-labels .print-area.big { grid-template-columns: 1fr 1fr; }
+  body.printing-labels .print-area .label { border: 1px solid #000; height: 34mm; justify-content: center; }
+  body.printing-labels .print-area.big .label { height: 60mm; }
+  @page { margin: 8mm; }
+}
 /* Cabecera de entrega del pedido */
 .card.delivery { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px 16px; padding: 12px 14px; }
 .card.delivery a { color: inherit; text-decoration: underline; }
+
+/* Menú agrupado por trabajo */
+.nav-group { display: flex; flex-direction: column; gap: 2px; margin-top: 8px; }
+.nav-group-title { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding: 4px 10px 2px; }
+@media (max-width: 780px) {
+  .nav-group { display: contents; }
+  .nav-group-title { display: none; }
+}
+
+/* Mis tareas / Tablero del depósito */
+.task-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; }
+.task-btn { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 18px 16px; border-radius: 14px; border: 1px solid var(--line); background: var(--panel); color: var(--text); text-decoration: none; font: inherit; cursor: pointer; text-align: left; min-height: 110px; }
+.task-btn:hover { border-color: var(--primary); }
+.task-btn .t-icon { font-size: 28px; }
+.task-btn .t-label { font-size: 17px; font-weight: 700; }
+.task-btn .t-count { font-size: 13px; color: var(--muted); }
+.task-btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+.task-btn.primary .t-count { color: rgba(255,255,255,.85); }
+.task-btn:disabled { opacity: .5; cursor: default; }
+.tasks-check { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
+.tasks-check label { display: inline-flex; gap: 4px; align-items: center; font-size: 13px; }

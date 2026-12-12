@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase.js';
 import { useBusiness } from '../lib/BusinessContext.jsx';
-import { dateOnly, num, toNumber, unitLabel } from '../lib/format.js';
+import { Link } from 'react-router-dom';
+import { STOCK_STATES, dateOnly, locLabel, num, toNumber, unitLabel } from '../lib/format.js';
 import Modal from '../components/Modal.jsx';
 import { onDataChanged, rpc } from '../lib/api.js';
 
@@ -20,7 +21,6 @@ export default function Stock() {
   const [q, setQ] = useState('');
   const [soon, setSoon] = useState(false);
   const [transfer, setTransfer] = useState(null);
-  const [locForm, setLocForm] = useState(false);
 
   const load = useCallback(async () => {
     const [{ data: s }, { data: p }, { data: l }] = await Promise.all([
@@ -43,14 +43,10 @@ export default function Stock() {
       && (!s || (products[i.product_id]?.name || '').toLowerCase().includes(s) || i.lot.toLowerCase().includes(s) || i.serial.toLowerCase().includes(s))
       && (!soon || (i.expires_on && daysTo(i.expires_on) <= 30)))
       .sort((a, b) => (a.expires_on && b.expires_on ? a.expires_on.localeCompare(b.expires_on) : a.expires_on ? -1 : b.expires_on ? 1 : 0)
-        || (locById[a.location_id]?.code || '').localeCompare(locById[b.location_id]?.code || '')
+        || (locById[a.location_id]?.code || '').localeCompare(locById[b.location_id]?.code || '', 'es', { numeric: true })
         || (products[a.product_id]?.name || '').localeCompare(products[b.product_id]?.name || ''));
   }, [items, loc, q, soon, products, locById]);
 
-  async function toggleLocation(l) {
-    const { error } = await supabase.from('locations').update({ active: !l.active }).eq('id', l.id);
-    if (error) alert(error.message); else load();
-  }
 
   return (
     <div className="page">
@@ -61,7 +57,7 @@ export default function Stock() {
         </div>
         <div className="btn-group">
           {useLoc && can('deposito') && <button className="btn blue" onClick={() => setTransfer({})}>↔️ Transferir</button>}
-          {useLoc && can('configurar') && <button className="btn ghost" onClick={() => setLocForm(true)}>Ubicaciones</button>}
+          {useLoc && (can('configurar_deposito') || can('tarea_mover')) && <Link className="btn ghost" to="/posiciones">🏷️ Posiciones</Link>}
         </div>
       </header>
 
@@ -70,7 +66,7 @@ export default function Stock() {
         {useLoc && (
           <select value={loc} onChange={(e) => setLoc(e.target.value)} aria-label="Ubicación">
             <option value="">Todas las ubicaciones</option>
-            {locations.filter((l) => l.active).map((l) => <option key={l.id} value={l.id}>{l.code}{l.name ? ` · ${l.name}` : ''}</option>)}
+            {locations.filter((l) => l.active).map((l) => <option key={l.id} value={l.id}>{locLabel(l)}</option>)}
           </select>
         )}
         {useLot && <label className="check"><input type="checkbox" checked={soon} onChange={(e) => setSoon(e.target.checked)} /> Vence en 30 días</label>}
@@ -88,7 +84,7 @@ export default function Stock() {
                   return (
                     <tr key={i.id}>
                       <td className="strong">{p?.name || '—'}</td>
-                      {useLoc && <td>{locById[i.location_id]?.code}</td>}
+                      {useLoc && <td>{locLabel(locById[i.location_id])}{locById[i.location_id] && locById[i.location_id].stock_state !== 'disponible' && <> <span className={`badge ${STOCK_STATES[locById[i.location_id].stock_state]?.cls}`}>{STOCK_STATES[locById[i.location_id].stock_state]?.label}</span></>}</td>}
                       {useLot && <td>{i.lot || '—'}</td>}
                       {useLot && <td>{i.expires_on ? <span className={`badge ${d < 0 ? 'red' : d <= 30 ? 'yellow' : 'gray'}`}>{dateOnly(i.expires_on)}{d < 0 ? ' · vencido' : d <= 30 ? ` · ${d} días` : ''}</span> : '—'}</td>}
                       {useSerial && <td>{i.serial || '—'}</td>}
@@ -106,11 +102,6 @@ export default function Stock() {
         <Modal title="Transferir entre ubicaciones" onClose={() => setTransfer(null)}>
           <TransferForm business={business} items={items} products={products} locations={locations.filter((l) => l.active)}
             useLot={useLot} onDone={() => { setTransfer(null); load(); }} />
-        </Modal>
-      )}
-      {locForm && (
-        <Modal title="Ubicaciones" onClose={() => setLocForm(false)}>
-          <LocationsForm business={business} locations={locations} onToggle={toggleLocation} onDone={load} />
         </Modal>
       )}
     </div>
@@ -149,13 +140,13 @@ function TransferForm({ business, items, products, locations, useLot, onDone }) 
         <label>Desde
           <select value={from} onChange={(e) => setFrom(e.target.value)}>
             <option value="">Cualquiera (vence primero)</option>
-            {locations.map((l) => <option key={l.id} value={l.id}>{l.code}</option>)}
+            {locations.map((l) => <option key={l.id} value={l.id}>{locLabel(l)}</option>)}
           </select>
         </label>
         <label>Hacia
           <select value={to} onChange={(e) => setTo(e.target.value)} required>
             <option value="">Elegí…</option>
-            {locations.map((l) => <option key={l.id} value={l.id}>{l.code}</option>)}
+            {locations.map((l) => <option key={l.id} value={l.id}>{locLabel(l)}</option>)}
           </select>
         </label>
       </div>
@@ -173,36 +164,5 @@ function TransferForm({ business, items, products, locations, useLot, onDone }) 
       {error && <div className="alert">{error}</div>}
       <button className="btn primary" disabled={busy}>{busy ? 'Moviendo…' : 'Transferir'}</button>
     </form>
-  );
-}
-
-function LocationsForm({ business, locations, onToggle, onDone }) {
-  const [code, setCode] = useState('');
-  const [name, setName] = useState('');
-  const [error, setError] = useState('');
-  async function add(e) {
-    e.preventDefault();
-    setError('');
-    const { error: err } = await supabase.from('locations').insert({ business_id: business.id, code: code.trim().toUpperCase(), name: name.trim() });
-    if (err) return setError(err.code === '23505' ? 'Ese código ya existe.' : err.message);
-    setCode(''); setName(''); onDone();
-  }
-  return (
-    <div className="form">
-      <ul className="list">
-        {locations.map((l) => (
-          <li key={l.id} className={l.active ? '' : 'muted'}>
-            <span><b>{l.code}</b> {l.name}{l.is_default ? ' (por defecto)' : ''}</span>
-            {!l.is_default && <button className="btn ghost small" onClick={() => onToggle(l)}>{l.active ? 'Desactivar' : 'Activar'}</button>}
-          </li>
-        ))}
-      </ul>
-      <form className="inline-form" onSubmit={add}>
-        <label>Código<input value={code} onChange={(e) => setCode(e.target.value)} placeholder="A-01" required /></label>
-        <label>Nombre<input value={name} onChange={(e) => setName(e.target.value)} placeholder="Estante A, nivel 1" /></label>
-        <button className="btn primary">Agregar</button>
-      </form>
-      {error && <div className="alert">{error}</div>}
-    </div>
   );
 }

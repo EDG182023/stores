@@ -123,7 +123,7 @@ Al crear un negocio se elige el **rubro** (Ropa, Kiosco, Tienda, Industria). El 
 | Básico | Stock y productos, Ventas (tickets con varios productos y medio de pago), Reposición (lista sugerida), Caja, Multiusuario, Variantes (talle/color con stock propio), Código de barras, Asistente IA y Telegram, Notificaciones |
 | Industrial | Ubicaciones y transferencias, Lotes y vencimientos (sale primero lo que vence antes), Números de serie, Recepciones, Pedidos y picking, Auditoría y conteos |
 
-**Roles**: *Dueño* (todo), *Vendedor* (vende, ve stock y precio de venta, anula sus ventas del día; no ve costos ni ganancias; opcionalmente repone), *Depósito* (sólo industrial: recepciones, transferencias, picking y conteos). Los permisos se validan en la base (RLS y funciones), así que valen igual en la web, Telegram y el asistente. Cada persona vincula su propio chat de Telegram desde *Ajustes*.
+**Roles**: *Dueño* (todo), *Vendedor* (vende, ve stock y precio de venta, anula sus ventas del día; no ve costos ni ganancias; opcionalmente repone), *Encargado* y *Operario* (ver migration_008). Los permisos se validan en la base (RLS y funciones), así que valen igual en la web, Telegram y el asistente. Cada persona vincula su propio chat de Telegram desde *Ajustes*.
 
 **Plan industrial**: lo habilita un administrador de la plataforma. Agregate una vez en el SQL Editor y después cambiá el plan desde *Ajustes*:
 
@@ -190,3 +190,30 @@ y `created_by = 'ChatGPT · <email>'`.
 - Requiere en Supabase: **Authentication → OAuth Server** activado, registro dinámico de clientes y ruta de autorización `/oauth/consent`.
 - La pantalla de consentimiento está en `frontend/src/pages/OAuthConsent.jsx`.
 - Publicar: `supabase functions deploy mcp-stock --no-verify-jwt`
+
+## Depósito: posiciones, picking y recepción (migration_007)
+
+Corré **`supabase/migration_007_posiciones_picking_recepcion.sql`** (no depende de la 006). Es un WMS simple: todo funciona sin configurar nada y las reglas son opcionales.
+
+- **Posiciones** (menú *Posiciones*, con el módulo de ubicaciones): código, nombre, zona, tipo (picking, reserva, recepción, despacho), estado de la mercadería (disponible, cuarentena, dañado, devolución) y orden de recorrido opcional. *Generar varias* crea una serie (ej. `A-01-01` a `A-05-04`) y *Rótulos* imprime etiquetas con código de barras Code 128 (el código de la posición). La pestaña *Escanear* muestra qué hay en una posición, guarda mercadería ahí o la mueve a otra.
+- **Picking** (menú *Picking*, con el módulo de pedidos): arma el recorrido del pedido parada por parada. Se escanea la posición y después el producto (o se toca *Tomé*); al despachar, la venta sale exactamente de donde se tomó. Por defecto: FEFO si el producto vence, si no FIFO; sólo mercadería disponible y sin vencer.
+- **Reglas de picking** (por producto, categoría o general): FEFO / FIFO / LIFO, zonas a buscar primero, tipo de posición, estado permitido y días mínimos al vencimiento.
+- **Recepción**: proveedor, remito, productos (escaneando el código), lote o serie (varias series separadas por coma), vencimiento y cantidad. La ubicación es *Automática* (reglas de ubicación: donde ya está el producto, primera posición vacía de una zona, o una posición fija) o se elige / escanea a mano. Al registrar muestra dónde guardar cada cosa.
+- **Escáner**: lector USB/Bluetooth (funciona como teclado + Enter) o la cámara del celular (📷).
+
+## Roles por trabajo y picking con responsable (migration_008)
+
+Corré **`supabase/migration_008_roles_deposito.sql`** después de la 007, **antes** de publicar el panel nuevo.
+
+| Rol | Abre en | Hace | No ve |
+| --- | --- | --- | --- |
+| Dueño | Inicio | Todo | — |
+| Encargado | Tablero del depósito | Recepción, picking, conteos, ajustes, posiciones y reglas | Costos, caja, plan, usuarios |
+| Vendedor | Vender | Vende, toma pedidos, consulta productos | Costos, picking, posiciones, conteos |
+| Operario | Mis tareas | Sólo las tareas que el dueño le tilda: recibir, preparar pedidos, contar, mover | Todo lo demás |
+| Admin de la plataforma | Administración | Panel de negocios, precios, tickets | — |
+
+- Encargado y Operario se pueden sumar con **cualquier módulo de depósito prendido** (ubicaciones, recepciones, pedidos, lotes, series o conteos), no sólo con el plan Industrial.
+- El menú se agrupa en *Vender*, *Stock*, *Depósito* y *Negocio*; los grupos vacíos no aparecen.
+- **Picking con responsable**: el pedido queda a nombre de quien lo empieza (o lo toma con *Tomar siguiente pedido*). Otro operario no lo puede tocar; el dueño o el encargado sí, y pueden soltarlo o pasárselo a otro (`take_order`, `release_order`, `take_next_order`). `my_tasks` alimenta *Mis tareas* y el *Tablero*.
+- La tarea *recibir* se controla en la base (sin ella no se registran compras ni recepciones). *Preparar*, *contar* y *mover* ordenan las pantallas del operario; en la base siguen bajo el permiso general de depósito.

@@ -51,7 +51,20 @@ export const PAYMENTS = [
   ['transferencia', 'Transferencia'], ['mercadopago', 'Mercado Pago'], ['otro', 'Otro'],
 ];
 
-export const ROLES = { dueno: 'Dueño', vendedor: 'Vendedor', deposito: 'Depósito' };
+export const ROLES = { dueno: 'Dueño', encargado: 'Encargado', vendedor: 'Vendedor', deposito: 'Operario' };
+
+/** Grupos del menú, en orden. Las pantallas sin grupo van arriba de todo. */
+export const GROUPS = [
+  ['vender', 'Vender'], ['stock', 'Stock'], ['deposito', 'Depósito'], ['negocio', 'Negocio'],
+];
+
+/** Tareas que el dueño le puede tildar a un operario */
+export const TASKS = [
+  ['recibir', 'Recibir', '📥'], ['preparar', 'Preparar pedidos', '🧭'], ['contar', 'Contar', '🔢'], ['mover', 'Mover', '↔️'],
+];
+
+/** Módulos que hacen que el negocio "tenga depósito" */
+export const DEPOT_MODULES = ['ubicaciones', 'lotes', 'series', 'recepciones', 'pedidos', 'auditoria'];
 
 export const DOC_STATUS = {
   abierto: { label: 'Abierto', cls: 'blue' }, preparando: { label: 'Preparando', cls: 'yellow' },
@@ -62,3 +75,26 @@ export const DOC_STATUS = {
 export const dateOnly = (d) => (d ? new Date(`${String(d).slice(0, 10)}T12:00:00`).toLocaleDateString('es-AR') : '');
 
 export const CURRENCIES = ['ARS', 'USD', 'UYU', 'CLP', 'MXN', 'COP', 'PEN', 'BOB', 'PYG', 'EUR'];
+
+/** Posiciones (WMS): tipos y estados de la mercadería */
+export const LOC_KINDS = {
+  picking: 'Picking', reserva: 'Reserva / pallet', recepcion: 'Recepción (muelle)', despacho: 'Despacho',
+};
+export const STOCK_STATES = {
+  disponible: { label: 'Disponible', cls: 'green' }, cuarentena: { label: 'Cuarentena', cls: 'yellow' },
+  danado: { label: 'Dañado', cls: 'red' }, devolucion: { label: 'Devolución', cls: 'gray' },
+};
+export const PICK_STRATEGIES = {
+  auto: 'Automática (FEFO si vence, si no FIFO)', fefo: 'FEFO · vence primero', fifo: 'FIFO · entró primero', lifo: 'LIFO · entró último',
+};
+
+/** "A-01-02 · Estante A (zona A)" — código, nombre y zona de una posición */
+export function locLabel(l, { zone = true } = {}) {
+  if (!l) return '—';
+  const code = l.code ?? l.location ?? '';
+  const name = l.name ?? l.location_name ?? '';
+  return `${code}${name && name.toLowerCase() !== code.toLowerCase() ? ` · ${name}` : ''}${zone && l.zone ? ` (zona ${l.zone})` : ''}`;
+}
+
+/** Orden natural de códigos: A-2 antes que A-10 */
+export const natCompare = (a, b) => String(a ?? '').localeCompare(String(b ?? ''), 'es', { numeric: true, sensitivity: 'base' });

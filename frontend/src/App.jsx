@@ -19,6 +19,9 @@ import Notifications from './pages/Notifications.jsx';
 import OAuthConsent from './pages/OAuthConsent.jsx';
 import Admin from './pages/Admin.jsx';
 import Plan from './pages/Plan.jsx';
+import Picking from './pages/Picking.jsx';
+import Positions from './pages/Positions.jsx';
+import Tasks from './pages/Tasks.jsx';
 
 export default function App() {
   const [session, setSession] = useState(undefined);
@@ -42,23 +45,45 @@ export default function App() {
   );
 }
 
-/** Pantallas disponibles según rol y módulos (el menú usa la misma lista) */
-export function screens({ can, hasModule, isPlatformAdmin }) {
+/** Pantallas disponibles según rol y módulos (el menú usa la misma lista).
+ *  Cada rol abre en su trabajo: el dueño en Inicio, el vendedor en Vender,
+ *  el encargado y el operario en Tareas, el administrador en Administración. */
+export function screens({ can, hasModule, hasDepot, isOperario, isPlatformAdmin, role }) {
   const s = [];
-  if (can('ver_costos')) s.push({ path: '/', label: 'Dashboard', icon: '📊', element: <Dashboard /> });
-  if (can('vender')) s.push({ path: '/vender', label: 'Vender', icon: '🛒', element: <Sell /> });
-  s.push({ path: '/productos', label: 'Productos', icon: '📦', element: <Products /> });
-  if (can('reponer') && hasModule('reposicion')) s.push({ path: '/reponer', label: hasModule('recepciones') ? 'Recepción' : 'Reponer', icon: '🚚', element: <Replenish /> });
-  if (hasModule('pedidos') && (can('pedidos') || can('deposito'))) s.push({ path: '/pedidos', label: 'Pedidos', icon: '📋', element: <Orders /> });
-  if (hasModule('ubicaciones') || hasModule('lotes') || hasModule('series')) s.push({ path: '/existencias', label: 'Existencias', icon: '🏬', element: <Stock /> });
-  if (hasModule('auditoria') && (can('deposito') || can('ajustar'))) s.push({ path: '/conteos', label: 'Conteos', icon: '🔢', element: <Counts /> });
-  if (can('ver_costos')) s.push({ path: '/movimientos', label: 'Movimientos', icon: '🧾', element: <Movements /> });
-  if (hasModule('auditoria') && can('ver_costos')) s.push({ path: '/auditoria', label: 'Auditoría', icon: '🕵️', element: <Audit /> });
-  if (hasModule('notificaciones')) s.push({ path: '/avisos', label: 'Avisos', icon: '🔔', element: <Notifications />, hidden: true });
-  if (isPlatformAdmin) s.push({ path: '/admin', label: 'Administración', icon: '🛡️', element: <Admin /> });
-  if (can('configurar')) s.push({ path: '/plan', label: 'Plan', icon: '💳', element: <Plan />, hidden: true });
-  s.push({ path: '/configuracion', label: 'Ajustes', icon: '⚙️', element: <Settings /> });
-  return s;
+  const add = (x) => s.push(x);
+  const reception = hasModule('recepciones');
+  if (can('ver_costos')) add({ path: '/inicio', label: 'Inicio', icon: '📊', element: <Dashboard /> });
+  if (hasDepot && can('deposito')) add({ path: '/tareas', label: isOperario ? 'Mis tareas' : 'Tablero', icon: isOperario ? '✅' : '🗂️', element: <Tasks /> });
+  if (isPlatformAdmin) add({ path: '/admin', label: 'Administración', icon: '🛡️', element: <Admin /> });
+
+  if (can('vender')) add({ group: 'vender', path: '/vender', label: 'Vender', icon: '🛒', element: <Sell /> });
+  if (hasModule('pedidos') && can('pedidos')) add({ group: 'vender', path: '/pedidos', label: 'Pedidos', icon: '📋', element: <Orders /> });
+
+  // El operario busca desde Existencias o sus tareas: Productos queda accesible pero fuera del menú
+  add({ group: 'stock', path: '/productos', label: 'Productos', icon: '📦', element: <Products />, hidden: isOperario });
+  if (can('reponer') && hasModule('reposicion') && (!isOperario || can('tarea_recibir'))) {
+    if (reception) add({ group: 'deposito', path: '/recepcion', label: 'Recepción', icon: '📥', element: <Replenish /> });
+    else add({ group: 'stock', path: '/compras', label: 'Compras', icon: '🚚', element: <Replenish /> });
+  }
+  if (can('ver_costos')) add({ group: 'stock', path: '/movimientos', label: 'Movimientos', icon: '🧾', element: <Movements /> });
+
+  if (hasModule('pedidos') && can('deposito') && can('tarea_preparar')) add({ group: 'deposito', path: '/picking', label: 'Picking', icon: '🧭', element: <Picking /> });
+  if (hasModule('ubicaciones') || hasModule('lotes') || hasModule('series')) add({ group: 'deposito', path: '/existencias', label: 'Existencias', icon: '🏬', element: <Stock /> });
+  if (hasModule('ubicaciones') && (can('configurar_deposito') || (can('deposito') && can('tarea_mover')))) add({ group: 'deposito', path: '/posiciones', label: 'Posiciones', icon: '🏷️', element: <Positions /> });
+  if (hasModule('auditoria') && (can('ajustar') || (can('deposito') && can('tarea_contar')))) add({ group: 'deposito', path: '/conteos', label: 'Conteos', icon: '🔢', element: <Counts /> });
+
+  if (hasModule('auditoria') && can('ver_costos')) add({ group: 'negocio', path: '/auditoria', label: 'Auditoría', icon: '🕵️', element: <Audit /> });
+  if (hasModule('notificaciones')) add({ path: '/avisos', label: 'Avisos', icon: '🔔', element: <Notifications />, hidden: true });
+  if (can('configurar')) add({ path: '/plan', label: 'Plan', icon: '💳', element: <Plan />, hidden: true });
+  add({ group: 'negocio', path: '/configuracion', label: 'Ajustes', icon: '⚙️', element: <Settings />, settings: true });
+
+  // Pantalla de inicio de cada rol
+  const homeFor = isPlatformAdmin ? '/admin'
+    : role === 'vendedor' ? '/vender'
+    : (role === 'deposito' || role === 'encargado') ? '/tareas'
+    : '/inicio';
+  const home = s.find((x) => x.path === homeFor) || s.find((x) => !x.hidden) || s[0];
+  return { list: s, home: home.path };
 }
 
 function Shell() {
@@ -68,16 +93,23 @@ function Shell() {
   if (error && !business) return <div className="center"><div className="alert">{error}</div></div>;
   if (!business) {
     // El administrador sin negocio propio igual puede entrar a Administración
-    if (ctx.isPlatformAdmin && window.location.pathname.startsWith('/admin')) return <div className="main"><Admin /></div>;
+    if (ctx.isPlatformAdmin && !window.location.pathname.startsWith('/nuevo')) {
+      return (
+        <div className="main">
+          <div className="row-inline" style={{ justifyContent: 'flex-end' }}><a className="btn ghost small" href="/nuevo">Crear mi negocio</a></div>
+          <Admin />
+        </div>
+      );
+    }
     return <Onboarding />;
   }
   if (!access) return <div className="center muted">Cargando permisos…</div>;
 
-  const list = screens(ctx);
-  const home = list[0].path;
+  const { list, home } = screens(ctx);
   return (
     <Routes>
       <Route element={<Layout screens={list} />}>
+        <Route index element={<Navigate to={home} replace />} />
         {list.map((s) => <Route key={s.path} path={s.path} element={s.element} />)}
         <Route path="*" element={<Navigate to={home} replace />} />
       </Route>

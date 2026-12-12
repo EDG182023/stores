@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { supabase } from './supabase.js';
 import { setCurrentBusinessId } from './api.js';
+import { DEPOT_MODULES } from './format.js';
 
 const Ctx = createContext(null);
 const STORE_KEY = 'stockfacil-business';
@@ -68,13 +69,24 @@ export function BusinessProvider({ session, children }) {
     const disabled = access?.active === false;
     const perms = (access?.perms || []).filter((p) => !disabled || p === 'ver_costos');
     const modules = access?.modules || business?.modules || [];
+    // Base sin la migración 008: sin permisos de tareas ni configurar_deposito → se deducen de los viejos
+    const legacy = !perms.some((p) => p.startsWith('tarea_'));
+    const can = (p) => {
+      if (perms.includes(p)) return true;
+      if (legacy && p.startsWith('tarea_')) return perms.includes('deposito');
+      if (legacy && p === 'configurar_deposito') return perms.includes('configurar');
+      return false;
+    };
+    const hasModule = (m) => modules.includes(m);
     return {
       session, business, businesses: memberships, access, loading, error, reload, setBusiness, switchBusiness,
       role: access?.role,
       disabled,
       isPlatformAdmin,
-      can: (p) => perms.includes(p),
-      hasModule: (m) => modules.includes(m),
+      can,
+      hasModule,
+      hasDepot: DEPOT_MODULES.some(hasModule),
+      isOperario: access?.role === 'deposito',
       isIndustrial: business?.plan === 'industrial',
     };
   }, [session, business, memberships, access, loading, error, reload, setBusiness, switchBusiness, isPlatformAdmin]);
