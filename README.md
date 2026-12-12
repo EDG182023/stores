@@ -20,7 +20,7 @@ stockfacil/
 
 **✨ Asistente IA (web y Telegram)**: hablale o escribile en lenguaje natural ("vendí 2 remeras negras", "pagué 3500 de envío", "¿cómo vengo este mes?"). Mandale una **foto** de un artículo y lo reconoce comparándolo con tu catálogo: te dice cuál es, su stock y precio, y ejecuta lo que pidas (vender, reponer, actualizar la foto) o lo da de alta con nombre, categoría, color y descripción. También entiende **audios** (micrófono en la web y notas de voz en Telegram).
 
-Usa **modelos de IA gratuitos**: Google Gemini (`gemini-3.5-flash-lite`, plan gratis de AI Studio) por defecto. Opcionalmente Groq (Whisper gratis para audios) y OpenRouter (modelos `:free`) como respaldo automático si se agota el cupo.
+Usa Google Gemini (`gemini-3.5-flash-lite`) por defecto, con **facturación activa** en el proyecto de Google (ver abajo: en el nivel gratis Google puede usar los datos de tus clientes para mejorar sus productos). Opcionalmente Groq (Whisper para audios) y OpenRouter como respaldo automático si un proveedor falla. Los modelos `:free` de OpenRouter quedan apagados salvo `AI_ALLOW_FREE_MODELS=1` (sólo para pruebas sin clientes reales).
 
 **🖼️ Fichas completas**: foto, marca, código de barras, peso, largo/ancho/alto, talle, color, material y descripción comercial.
 
@@ -80,8 +80,8 @@ Después corré también **`supabase/migration_002_asistente_fotos.sql`** (fotos
    - `SUPABASE_SERVICE_ROLE_KEY` (la **service_role**, secreta)
    - `TELEGRAM_BOT_TOKEN`
    - `FRONTEND_URL` (URL de Vercel)
-   - `GEMINI_API_KEY` — **gratis** en <https://aistudio.google.com/apikey> (activa el asistente: texto, fotos y audios)
-   - Opcionales: `GROQ_API_KEY` (gratis en <https://console.groq.com>, transcribe audios con Whisper y sirve de respaldo), `OPENROUTER_API_KEY` + `OPENROUTER_MODEL` (un modelo `:free`), `AI_MODEL` para cambiar el modelo de Gemini (ej. `gemini-3.6-flash`, mejor visión pero menos cupo diario)
+   - `GEMINI_API_KEY` — en <https://aistudio.google.com/apikey> (activa el asistente: texto, fotos y audios). **Con clientes pagos, el proyecto de esa clave tiene que tener la facturación activa**: en AI Studio → *Get API key* → en la fila del proyecto, *Set up billing* (o *Billing* en el menú) y vinculá una cuenta de facturación de Google Cloud con tarjeta. La misma clave pasa al nivel pago; no hay que cambiarla en Render. Poné un presupuesto con alerta en Google Cloud → Billing → Budgets.
+   - Opcionales: `GROQ_API_KEY` (gratis en <https://console.groq.com>, transcribe audios con Whisper y sirve de respaldo), `OPENROUTER_API_KEY` + `OPENROUTER_MODEL` (un modelo pago; los `:free` sólo con `AI_ALLOW_FREE_MODELS=1`), `AI_MODEL` para cambiar el modelo de Gemini (ej. `gemini-3.6-flash`, mejor visión pero menos cupo diario)
 4. Deploy. Render define `RENDER_EXTERNAL_URL` y el bot registra el webhook solo. Verificá `https://tu-servicio.onrender.com/health`.
 
 > En el plan gratis Render "duerme" el servicio tras 15 min sin uso: el primer mensaje puede tardar ~30-50 s en responder. Para evitarlo, usá un plan pago o un ping externo (ej. UptimeRobot a `/health` cada 10 min).
@@ -93,6 +93,7 @@ Después corré también **`supabase/migration_002_asistente_fotos.sql`** (fotos
    - `VITE_SUPABASE_ANON_KEY` (la **anon**, nunca la service role)
    - `VITE_TELEGRAM_BOT_USERNAME` (sin @)
    - `VITE_API_URL` (URL del backend en Render, ej. `https://stockfacil-bot.onrender.com`)
+   - Datos legales que aparecen en la landing, los términos, la privacidad y el botón de baja: `VITE_LEGAL_NAME` (nombre o razón social), `VITE_LEGAL_CUIT`, `VITE_LEGAL_ADDRESS` (domicilio), `VITE_SUPPORT_EMAIL` y `VITE_WHATSAPP` (ej. `5491122334455`, sin + ni espacios)
 3. Deploy. Volvé a Supabase y poné esa URL como *Site URL*.
 
 ### 5) Uso
@@ -217,3 +218,10 @@ Corré **`supabase/migration_008_roles_deposito.sql`** después de la 007, **ant
 - El menú se agrupa en *Vender*, *Stock*, *Depósito* y *Negocio*; los grupos vacíos no aparecen.
 - **Picking con responsable**: el pedido queda a nombre de quien lo empieza (o lo toma con *Tomar siguiente pedido*). Otro operario no lo puede tocar; el dueño o el encargado sí, y pueden soltarlo o pasárselo a otro (`take_order`, `release_order`, `take_next_order`). `my_tasks` alimenta *Mis tareas* y el *Tablero*.
 - La tarea *recibir* se controla en la base (sin ella no se registran compras ni recepciones). *Preparar*, *contar* y *mover* ordenan las pantallas del operario; en la base siguen bajo el permiso general de depósito.
+
+## Salida a la venta: landing, legales, botón de baja e importación (migration_009)
+
+- **Landing pública** en `/` (sin sesión): qué hace, precios de los tres planes, "Probá 14 días gratis" y botón de WhatsApp. Los precios están en `frontend/src/lib/legal.js`; si los cambiás en Administración → Precios, actualizalos también ahí.
+- **Términos y condiciones** (`/terminos`) y **Política de privacidad** (`/privacidad`, Ley 25.326). Son textos base: completá los datos del titular con las variables `VITE_LEGAL_*` y hacelos revisar por un abogado.
+- **Botón de baja y de arrepentimiento** (`/baja`, Disposición 954/2025): visible en el pie de todas las páginas públicas, en el login y en el menú del panel; funciona sin iniciar sesión y da el código de trámite en el acto. Si el dueño inició sesión, la suscripción se cancela en Mercado Pago en el momento. Los pedidos aparecen arriba en **Administración** para confirmarlos por email (y devolver lo cobrado en los de arrepentimiento). Corré **`supabase/migration_009_bajas.sql`** (sólo necesita la 004).
+- **Importar productos desde Excel o CSV** (Productos → Importar Excel): reconoce los títulos habituales (Nombre, Código, Código de barras, Categoría, Marca, Costo, Precio, Stock, Stock mínimo, Unidad, Descripción), números como `1.500,50`, y trae plantilla descargable. Si el nombre ya existe actualiza precios y datos sin tocar el stock; los nuevos entran con su stock inicial como compra. **Exportar** baja todos los productos en CSV.

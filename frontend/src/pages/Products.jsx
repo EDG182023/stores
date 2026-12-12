@@ -6,6 +6,8 @@ import Modal from '../components/Modal.jsx';
 import MovementForm from '../components/MovementForm.jsx';
 import { onDataChanged } from '../lib/api.js';
 import { uploadImage } from '../lib/images.js';
+import ImportProducts from '../components/ImportProducts.jsx';
+import { downloadText, productsToCsv } from '../lib/productSheet.js';
 
 const EMPTY = {
   name: '', sku: '', category: '', brand: '', barcode: '', description: '', unit_cost: '', sale_price: '', min_stock: '',
@@ -40,6 +42,7 @@ export default function Products() {
   const [editing, setEditing] = useState(null);   // producto o EMPTY
   const [addingVariant, setAddingVariant] = useState(null); // modelo
   const [moving, setMoving] = useState(null);     // { type, product }
+  const [importing, setImporting] = useState(false);
 
   const load = useCallback(async () => {
     const { data } = owner
@@ -83,7 +86,15 @@ export default function Products() {
             {sellable.length} productos{costs ? ` · stock a costo ${money(totals.costo, cur)}` : ''} · a precio de venta {money(totals.venta, cur)}
           </p>
         </div>
-        {owner && <button className="btn primary" onClick={() => setEditing(EMPTY)}>+ Nuevo producto</button>}
+        {owner && (
+          <div className="btn-group">
+            <button className="btn ghost" onClick={() => setImporting(true)}>📥 Importar Excel</button>
+            {costs && sellable.length > 0 && (
+              <button className="btn ghost" onClick={() => downloadText(`productos-${new Date().toISOString().slice(0, 10)}.csv`, productsToCsv(sellable))}>📤 Exportar</button>
+            )}
+            <button className="btn primary" onClick={() => setEditing(EMPTY)}>+ Nuevo producto</button>
+          </div>
+        )}
       </header>
 
       <div className="toolbar">
@@ -93,7 +104,7 @@ export default function Products() {
 
       <div className="card no-pad">
         {rows.length === 0 ? (
-          <p className="empty muted">{products.length ? 'Sin resultados.' : owner ? 'Todavía no cargaste productos. ¡Empezá con “Nuevo producto” o desde Telegram con /alta!' : 'Todavía no hay productos.'}</p>
+          <p className="empty muted">{products.length ? 'Sin resultados.' : owner ? 'Todavía no cargaste productos. Subí tu planilla con “Importar Excel”, cargalos con “Nuevo producto” o desde Telegram con /alta.' : 'Todavía no hay productos.'}</p>
         ) : (
           <div className="table-wrap">
             <table className="table">
@@ -150,6 +161,11 @@ export default function Products() {
         )}
       </div>
 
+      {importing && (
+        <Modal wide title="Importar productos desde Excel o CSV" onClose={() => setImporting(false)}>
+          <ImportProducts business={business} userId={session.user.id} onDone={load} />
+        </Modal>
+      )}
       {editing && (
         <Modal wide title={editing.id ? (editing.is_group ? 'Editar modelo' : 'Editar producto') : 'Nuevo producto'} onClose={() => setEditing(null)}>
           <ProductForm product={editing} business={business} userId={session.user.id} hasModule={hasModule}

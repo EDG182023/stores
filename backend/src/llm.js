@@ -1,5 +1,12 @@
-// Cliente de IA multi-proveedor (API compatible con OpenAI). Por defecto Google Gemini (plan gratuito).
+// Cliente de IA multi-proveedor (API compatible con OpenAI). Por defecto Google Gemini.
 // Si un proveedor se queda sin cupo (429) y hay otro configurado, prueba con el siguiente.
+//
+// IMPORTANTE con clientes pagos: la clave de Gemini tiene que ser de un proyecto con
+// facturación activa (nivel pago). En el nivel gratis Google puede usar lo que se le manda
+// (datos del negocio, fotos, audios) para mejorar sus productos, con revisión humana.
+// Por lo mismo, los modelos ":free" de OpenRouter quedan apagados salvo AI_ALLOW_FREE_MODELS=1.
+
+const freeAllowed = () => ['1', 'true', 'si', 'sí'].includes(String(process.env.AI_ALLOW_FREE_MODELS || '').toLowerCase());
 
 const PROVIDERS = {
   gemini: {
@@ -16,8 +23,9 @@ const PROVIDERS = {
   },
   openrouter: {
     base: 'https://openrouter.ai/api/v1',
-    // Elegí un modelo gratuito (terminan en ":free") en https://openrouter.ai/models y cargalo en OPENROUTER_MODEL
-    key: () => process.env.OPENROUTER_API_KEY && process.env.OPENROUTER_MODEL,
+    // Modelo de respaldo en OPENROUTER_MODEL. Los ":free" sólo con AI_ALLOW_FREE_MODELS=1 (usan los datos para entrenar)
+    key: () => process.env.OPENROUTER_API_KEY && process.env.OPENROUTER_MODEL
+      && (!/:free$/.test(process.env.OPENROUTER_MODEL) || freeAllowed()),
     get model() { return process.env.OPENROUTER_MODEL; },
     vision: true,
   },
@@ -101,7 +109,7 @@ export async function imageDataUrl(url) {
 }
 
 /**
- * Transcribe audio (notas de voz). Usa Whisper de Groq si hay GROQ_API_KEY (gratis, muy rápido);
+ * Transcribe audio (notas de voz). Usa Whisper de Groq si hay GROQ_API_KEY (muy rápido);
  * si no, Gemini (acepta ogg, mp3, wav, aac, flac).
  */
 export async function transcribe(buffer, mime = 'audio/ogg') {

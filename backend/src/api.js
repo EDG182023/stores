@@ -5,6 +5,7 @@ import { transcribe } from './llm.js';
 import { getAccess, resolveBusiness } from './access.js';
 import { loadHistory } from './actions.js';
 import { billing, billingEnabled, webhook } from './billing.js';
+import { bajaHandler } from './baja.js';
 
 export const api = express.Router();
 
@@ -46,6 +47,9 @@ api.get('/status', (_req, res) => res.json({ ai: aiEnabled(), billing: billingEn
 api.post('/billing/webhook', webhook);   // sin sesión: lo llama Mercado Pago
 api.use('/billing', auth, billing);
 
+// ---------- Botón de baja / arrepentimiento (sin sesión obligatoria) ----------
+api.post('/baja', bajaHandler);
+
 // ---------- Asistente ----------
 api.post('/chat', auth, async (req, res) => {
   const { message = '', image_url: imageUrl } = req.body || {};
@@ -62,7 +66,7 @@ api.post('/chat', auth, async (req, res) => {
   } catch (e) {
     console.error('[chat]', e);
     const msg = e?.status === 401 || e?.status === 403 ? 'La clave de la IA es inválida (revisá GEMINI_API_KEY en Render).'
-      : e?.status === 429 ? 'Se agotó el cupo gratuito de la IA por ahora. Esperá un rato (se renueva por minuto y por día).'
+      : e?.status === 429 ? 'La IA está saturada en este momento. Probá de nuevo en un minuto.'
         : 'Error del asistente: ' + (e.message || 'desconocido');
     return res.status(500).json({ error: msg });
   }
