@@ -28,6 +28,8 @@ export default function Admin() {
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState('todos');
   const [open, setOpen] = useState(null);
+  const [prices, setPrices] = useState(null);      // plan_prices (migration_005); null si no existe
+  const [showPrices, setShowPrices] = useState(false);
 
   const load = useCallback(async () => {
     const { data, error: err } = await supabase.rpc('admin_businesses');
@@ -35,6 +37,11 @@ export default function Admin() {
     setList(data || []);
   }, []);
   useEffect(() => { load(); }, [load]);
+  const loadPrices = useCallback(async () => {
+    const { data, error: err } = await supabase.from('plan_prices').select('*').order('kind', { ascending: false }).order('sort');
+    setPrices(err ? null : data);
+  }, []);
+  useEffect(() => { loadPrices(); }, [loadPrices]);
 
   const totals = useMemo(() => {
     const l = list || [];
@@ -72,7 +79,10 @@ export default function Admin() {
     <div className="page">
       <header className="page-head">
         <div><h1>Administración</h1><p className="muted">Todos los negocios de StockFácil.</p></div>
-        <button className="btn primary" onClick={generate}>Generar abonos del mes</button>
+        <div className="btn-group">
+          {prices && <button className="btn ghost" onClick={() => setShowPrices(true)}>Precios</button>}
+          <button className="btn primary" onClick={generate}>Generar abonos del mes</button>
+        </div>
       </header>
       {error && <div className="alert">{error}</div>}
       {msg && <div className="notice">{msg}</div>}
@@ -117,14 +127,19 @@ export default function Admin() {
       </div>
       {current && (
         <Modal wide title={current.name} onClose={() => setOpen(null)}>
-          <BusinessDetail b={current} onChange={load} />
+          <BusinessDetail b={current} onChange={load} plans={(prices || []).filter((p) => p.kind === 'plan')} />
+        </Modal>
+      )}
+      {showPrices && prices && (
+        <Modal wide title="Precios de planes y adicionales" onClose={() => setShowPrices(false)}>
+          <PricesEditor rows={prices} onChange={loadPrices} />
         </Modal>
       )}
     </div>
   );
 }
 
-function BusinessDetail({ b, onChange }) {
+function BusinessDetail({ b, onChange, plans }) {
   const [tab, setTab] = useState('resumen');
   return (
     <div className="admin-detail">
@@ -134,7 +149,7 @@ function BusinessDetail({ b, onChange }) {
           <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>
         ))}
       </div>
-      {tab === 'resumen' && <PlanTab b={b} onChange={onChange} />}
+      {tab === 'resumen' && <PlanTab b={b} onChange={onChange} plans={plans} />}
       {tab === 'cuenta' && <AccountTab b={b} onChange={onChange} />}
       {tab === 'tickets' && <DocsTab b={b} />}
       {tab === 'auditoria' && <AuditTab b={b} />}
@@ -142,7 +157,7 @@ function BusinessDetail({ b, onChange }) {
   );
 }
 
-function PlanTab({ b, onChange }) {
+function PlanTab({ b, onChange, plans }) {
   const s = b.subscription || {};
   const [form, setForm] = useState({
     plan: s.plan || 'basico', amount: s.amount ?? 0, currency: s.currency || 'ARS', status: s.status || 'trial',
@@ -188,7 +203,15 @@ function PlanTab({ b, onChange }) {
       <form className="card form" onSubmit={saveSub}>
         <h3>Suscripción</h3>
         <div className="row">
-          <label>Plan<input value={form.plan} onChange={set('plan')} /></label>
+          <label>Plan{plans?.length ? (
+            <select value={form.plan} onChange={(e) => {
+              const pl = plans.find((x) => x.code === e.target.value);
+              setForm({ ...form, plan: e.target.value, amount: pl ? pl.price_month : form.amount });
+            }}>
+              {!plans.some((x) => x.code === form.plan) && <option value={form.plan}>{form.plan}</option>}
+              {plans.map((x) => <option key={x.code} value={x.code}>{x.name}</option>)}
+            </select>
+          ) : <input value={form.plan} onChange={set('plan')} />}</label>
           <label>Monto mensual<input type="number" min="0" step="0.01" value={form.amount} onChange={set('amount')} /></label>
           <label>Moneda<input value={form.currency} onChange={set('currency')} /></label>
         </div>
@@ -376,6 +399,47 @@ function AuditTab({ b }) {
         )}
       </div>
       {rows && rows.length >= limit && <button className="btn ghost" onClick={() => setLimit(limit + 100)}>Ver más</button>}
+    </div>
+  );
+}
+
+/** Precios de planes y adicionales (tabla plan_prices de migration_005) */
+function PricesEditor({ rows, onChange }) {
+  const [edit, setEdit] = useState(() => Object.fromEntries(rows.map((r) => [r.code, { price_month: r.price_month, price_year: r.price_year ?? '', active: r.active }])));
+  const [msg, setMsg] = useState('');
+  const [error, setError] = useState('');
+  const set = (code, k, v) => setEdit({ ...edit, [code]: { ...edit[code], [k]: v } });
+  const save = async (r) => {
+    setMsg(''); setError('');
+    const e = edit[r.code];
+    const { error: err } = await supabase.from('plan_prices').update({
+      price_month: Number(e.price_month) || 0, price_year: e.price_year === '' ? null : Number(e.price_year), active: e.active, updated_at: new Date().toISOString(),
+    }).eq('code', r.code);
+    if (err) return setError(err.message);
+    setMsg(`Precio de ${r.name} guardado.`); onChange();
+  };
+  return (
+    <div className="admin-tab">
+      {error && <div className="alert">{error}</div>}
+      {msg && <div className="notice">{msg}</div>}
+      <p className="muted small">Los cambios valen para las altas y los cambios de plan nuevos. Anual vacío = 10 meses.</p>
+      <div className="table-wrap">
+        <table className="table">
+          <thead><tr><th>Nombre</th><th>Tipo</th><th>Mensual</th><th>Anual</th><th>Activo</th><th></th></tr></thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.code}>
+                <td><b>{r.name}</b><div className="muted small">{r.code}</div></td>
+                <td>{r.kind === 'plan' ? 'Plan' : 'Adicional'}</td>
+                <td><input type="number" min="0" step="0.01" value={edit[r.code].price_month} onChange={(e) => set(r.code, 'price_month', e.target.value)} aria-label={`Precio mensual ${r.name}`} /></td>
+                <td><input type="number" min="0" step="0.01" value={edit[r.code].price_year} onChange={(e) => set(r.code, 'price_year', e.target.value)} aria-label={`Precio anual ${r.name}`} /></td>
+                <td><input type="checkbox" checked={edit[r.code].active} onChange={(e) => set(r.code, 'active', e.target.checked)} aria-label={`Activo ${r.name}`} /></td>
+                <td><button className="btn small primary" onClick={() => save(r)}>Guardar</button></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

@@ -265,7 +265,7 @@ begin
   return id;
 end $$;
 
--- Genera el abono del mes para todas las suscripciones activas (no duplica)
+-- Genera el abono del mes para las suscripciones activas cobradas a mano (no duplica)
 create or replace function public.admin_generate_month(p_period date default null)
 returns int language plpgsql security definer set search_path = public as $$
 declare per date := date_trunc('month', coalesce(p_period, current_date))::date; n int;
@@ -276,6 +276,7 @@ begin
          per + (s.billing_day - 1) + 10, auth.uid()
     from public.subscriptions s join public.businesses b on b.id = s.business_id
    where s.status = 'activa' and s.amount > 0 and b.active
+     and s.mp_preapproval_id is null   -- las de Mercado Pago se cobran solas (webhook)
      and not exists (select 1 from public.payments c where c.business_id = s.business_id
                        and c.period = per and c.concept = 'Abono mensual' and c.status in ('pendiente','pagado'));
   get diagnostics n = row_count;
