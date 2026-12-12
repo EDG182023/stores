@@ -1,8 +1,9 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase.js';
 
 export default function Login() {
-  const [mode, setMode] = useState('login');
+  const [mode, setMode] = useState(() => (new URLSearchParams(window.location.search).get('crear') ? 'signup' : 'login'));
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -28,7 +29,7 @@ export default function Login() {
   return (
     <div className="auth">
       <div className="auth-card">
-        <div className="brand big"><span>📦</span> StockFácil</div>
+        <Link to="/" className="brand big"><span>📦</span> StockFácil</Link>
         <p className="muted">Stock, ventas y ganancias de tu emprendimiento. Desde la web o Telegram.</p>
         <form onSubmit={submit} className="form">
           <label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" /></label>
@@ -37,6 +38,9 @@ export default function Login() {
               <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={6}
                 autoComplete={mode === 'login' ? 'current-password' : 'new-password'} />
             </label>
+          )}
+          {mode === 'signup' && (
+            <p className="muted small">14 días gratis, sin tarjeta. Al crear la cuenta aceptás los <Link to="/terminos">términos y condiciones</Link> y la <Link to="/privacidad">política de privacidad</Link>.</p>
           )}
           {msg && <div className={msg.err ? 'alert' : 'notice'}>{msg.text}</div>}
           <button className="btn primary" disabled={busy}>
@@ -47,6 +51,9 @@ export default function Login() {
           {mode !== 'login' && <button className="link" onClick={() => setMode('login')}>Ya tengo cuenta</button>}
           {mode !== 'signup' && <button className="link" onClick={() => setMode('signup')}>Crear cuenta nueva</button>}
           {mode === 'login' && <button className="link" onClick={() => setMode('reset')}>Olvidé mi contraseña</button>}
+        </div>
+        <div className="legal-links small muted">
+          <Link to="/terminos">Términos</Link> · <Link to="/privacidad">Privacidad</Link> · <Link to="/baja">Botón de baja</Link>
         </div>
       </div>
     </div>

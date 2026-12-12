@@ -14,6 +14,8 @@ const SECRET = (process.env.WEBHOOK_SECRET || 'stockfacil').replace(/[^A-Za-z0-9
 
 const bot = createBot(process.env.TELEGRAM_BOT_TOKEN);
 const app = express();
+// Render pone un proxy adelante: así req.ip es la IP real del cliente
+app.set('trust proxy', 1);
 
 app.get('/', (_req, res) => res.send('StockFácil API ✅'));
 
@@ -32,7 +34,7 @@ app.get('/health', async (_req, res) => {
     ok: supa.ok && db === 'ok' && !me,
     mode: PUBLIC_URL ? 'webhook' : 'polling',
     supabase: { ...supa, db, storage, migracion_003: migracion },
-    ia: aiDescription() ? `activa (${aiDescription()})` : 'falta GEMINI_API_KEY (gratis en aistudio.google.com)',
+    ia: aiDescription() ? `activa (${aiDescription()})` : 'falta GEMINI_API_KEY (aistudio.google.com, con facturación activa)',
     ts: new Date().toISOString(),
   });
 });

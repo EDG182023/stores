@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { supabase } from './lib/supabase.js';
 import { BusinessProvider, useBusiness } from './lib/BusinessContext.jsx';
 import Layout from './components/Layout.jsx';
@@ -22,9 +22,13 @@ import Plan from './pages/Plan.jsx';
 import Picking from './pages/Picking.jsx';
 import Positions from './pages/Positions.jsx';
 import Tasks from './pages/Tasks.jsx';
+import Landing from './pages/public/Landing.jsx';
+import Baja from './pages/public/Baja.jsx';
+import { Privacy, Terms } from './pages/public/Legal.jsx';
 
 export default function App() {
   const [session, setSession] = useState(undefined);
+  const { pathname: path } = useLocation();
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session));
@@ -33,10 +37,15 @@ export default function App() {
   }, []);
 
   if (session === undefined) return <div className="center muted">Cargando…</div>;
-  if (!session) return <Login />;
+
+  // Páginas públicas: se ven con o sin sesión (el botón de baja no puede pedir login)
+  if (path.startsWith('/terminos')) return <Terms loggedIn={Boolean(session)} />;
+  if (path.startsWith('/privacidad')) return <Privacy loggedIn={Boolean(session)} />;
+  if (path.startsWith('/baja')) return <Baja session={session} />;
+  if (!session) return path === '/' ? <Landing /> : <Login />;
 
   // Consentimiento OAuth (ChatGPT y otros conectores): va antes del negocio para no perder la URL
-  if (window.location.pathname.startsWith('/oauth/consent')) return <OAuthConsent />;
+  if (path.startsWith('/oauth/consent')) return <OAuthConsent />;
 
   return (
     <BusinessProvider session={session}>

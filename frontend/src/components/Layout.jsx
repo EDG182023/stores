@@ -84,6 +84,9 @@ export default function Layout({ screens }) {
           <Link className="btn ghost small" to="/configuracion">Mi cuenta</Link>
           {can('configurar') && <Link className="btn ghost small" to="/plan">Plan y facturación</Link>}
           <button className="btn ghost small" onClick={() => supabase.auth.signOut()}>Cerrar sesión</button>
+          <div className="legal-links small">
+            <Link to="/terminos">Términos</Link> · <Link to="/privacidad">Privacidad</Link> · <Link to="/baja">Botón de baja</Link>
+          </div>
         </div>
       </aside>
       <main className="main">

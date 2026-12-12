@@ -94,6 +94,7 @@ export default function Admin() {
           <Kpi label="Desactivados" value={totals.total - totals.active} tone={totals.total - totals.active ? 'red' : undefined} />
         </section>
       )}
+      <ServiceRequests />
       <div className="toolbar">
         <input className="search" placeholder="Buscar negocio o email del dueño" value={q} onChange={(e) => setQ(e.target.value)} />
         <div className="segmented">
@@ -440,6 +441,56 @@ function PricesEditor({ rows, onChange }) {
           </tbody>
         </table>
       </div>
+    </div>
+  );
+}
+
+/** Pedidos de baja y arrepentimiento (migration_009). Hay que confirmarlos dentro de las 24 h */
+function ServiceRequests() {
+  const [rows, setRows] = useState(null);
+  const [all, setAll] = useState(false);
+  const [error, setError] = useState('');
+  const load = useCallback(async () => {
+    let q = supabase.from('service_requests').select('*').order('created_at', { ascending: false }).limit(50);
+    if (!all) q = q.eq('status', 'pendiente');
+    const { data, error: err } = await q;
+    if (err) { setRows(null); setError(/service_requests/.test(err.message) ? 'Falta correr migration_009 en Supabase para ver los pedidos de baja.' : err.message); return; }
+    setError(''); setRows(data || []);
+  }, [all]);
+  useEffect(() => { load(); }, [load]);
+
+  async function resolve(r) {
+    const note = prompt(r.kind === 'arrepentimiento'
+      ? 'Nota (ej.: "devuelto $14.900 por Mercado Pago, cancelada")' : 'Nota (opcional)', '');
+    if (note === null) return;
+    const { error: err } = await supabase.from('service_requests')
+      .update({ status: 'resuelta', resolved_at: new Date().toISOString(), admin_note: note || null }).eq('id', r.id);
+    if (err) setError(err.message); else load();
+  }
+
+  if (error) return <p className="muted small">{error}</p>;
+  if (!rows || (!rows.length && !all)) return null;
+  return (
+    <div className="card" style={{ marginBottom: 14 }}>
+      <div className="row-inline" style={{ justifyContent: 'space-between' }}>
+        <h3 style={{ margin: 0 }}>🚪 Pedidos de baja y arrepentimiento</h3>
+        <label className="check small"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> Ver resueltos</label>
+      </div>
+      <p className="muted small">Confirmá cada uno por email dentro de las 24 horas. En los de arrepentimiento devolvé lo cobrado desde Mercado Pago y cancelá la suscripción.</p>
+      <ul className="list">
+        {rows.map((r) => (
+          <li key={r.id}>
+            <span>
+              <b>{r.code}</b> · <span className={`badge ${r.kind === 'arrepentimiento' ? 'yellow' : ''}`}>{r.kind === 'arrepentimiento' ? 'Arrepentimiento' : 'Baja'}</span>{' '}
+              {r.email}{r.business_name ? ` · ${r.business_name}` : ''} · <span className="muted small">{dateTime(r.created_at)}</span>
+              {r.auto_cancelled && <span className="muted small"> · suscripción ya cancelada</span>}
+              {r.message && <div className="muted small">“{r.message}”</div>}
+              {r.admin_note && <div className="muted small">Nota: {r.admin_note}</div>}
+            </span>
+            {r.status === 'pendiente' ? <button className="btn small" onClick={() => resolve(r)}>Marcar resuelto</button> : <span className="badge green">Resuelto</span>}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

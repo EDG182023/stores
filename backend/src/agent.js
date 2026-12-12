@@ -1,5 +1,5 @@
 // Asistente IA del negocio: entiende lenguaje natural, fotos y ejecuta acciones con herramientas.
-// Funciona con modelos gratuitos (Gemini por defecto) vía API compatible con OpenAI.
+// Funciona con Gemini por defecto (con facturación activa) vía API compatible con OpenAI.
 import { chat, aiEnabled, imageDataUrl } from './llm.js';
 import {
   UserError, searchProducts, getProduct, createProduct, updateProduct, insertMovement,
@@ -459,7 +459,7 @@ async function runTool(name, input, ctx) {
  */
 export async function runAgent({ business, access, userId, chatId, message, imageUrl, source = 'asistente' }) {
   if (!aiEnabled()) {
-    return { reply: 'El asistente todavía no está activado: falta configurar GEMINI_API_KEY en el servidor (es gratis en aistudio.google.com).', changed: false };
+    return { reply: 'El asistente todavía no está activado: falta configurar GEMINI_API_KEY en el servidor (aistudio.google.com).', changed: false };
   }
   if (!hasModule(access, 'asistente')) {
     return { reply: 'El asistente está apagado para este negocio. El dueño lo puede prender en Ajustes → Módulos.', changed: false };

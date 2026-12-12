@@ -127,15 +127,23 @@ billing.post('/subscribe', async (req, res) => {
   }
 });
 
+/** Cancela en Mercado Pago (la vigente y una pendiente) y marca la suscripción como cancelada */
+export async function cancelSubscription(businessId) {
+  const { data: sub } = await supabase.from('subscriptions').select('mp_preapproval_id, requested').eq('business_id', businessId).maybeSingle();
+  if (billingEnabled()) {
+    if (sub?.mp_preapproval_id) await mp('PUT', `/preapproval/${sub.mp_preapproval_id}`, { status: 'cancelled' });
+    if (sub?.requested?.mp_preapproval_id) {
+      await mp('PUT', `/preapproval/${sub.requested.mp_preapproval_id}`, { status: 'cancelled' }).catch(() => {});
+    }
+  }
+  await applySubscription(businessId, { status: 'cancelada', requested: null });
+}
+
 /** Cancelar la suscripción (sigue activa hasta el fin del período pagado) */
 billing.post('/cancel', async (req, res) => {
   if (!req.access?.perms?.includes('configurar')) return res.status(403).json({ error: 'Sólo el dueño maneja el plan' });
-  const { data: sub } = await supabase.from('subscriptions').select('mp_preapproval_id').eq('business_id', req.business.id).maybeSingle();
   try {
-    if (sub?.mp_preapproval_id && billingEnabled()) {
-      await mp('PUT', `/preapproval/${sub.mp_preapproval_id}`, { status: 'cancelled' });
-    }
-    await applySubscription(req.business.id, { status: 'cancelada', requested: null });
+    await cancelSubscription(req.business.id);
     return res.json({ ok: true });
   } catch (e) {
     return res.status(500).json({ error: e.message });

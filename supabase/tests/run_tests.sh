@@ -38,4 +38,8 @@ t test_007.sql
 run migration_008_roles_deposito.sql -1
 run migration_008_roles_deposito.sql -1
 t test_008.sql
+# La 009 (pedidos de baja y arrepentimiento) sólo necesita la 004
+run migration_009_bajas.sql -1
+run migration_009_bajas.sql -1
+t test_009.sql
 rm -rf "$TMP"
