@@ -142,6 +142,16 @@ export async function registerDocument(businessId, type, lines, { party, payment
   return data;
 }
 
+/** Pedido con cabecera de entrega: header = {party, contact, delivery_address, delivery_date, note} */
+export async function createOrder(businessId, lines, header = {}, { source, userId } = {}) {
+  const { data, error } = await supabase.rpc('create_order', {
+    p_business: businessId, p_lines: lines, p_header: header || {},
+    p_source: source || 'web', p_user: userId,
+  });
+  if (error) fail(error.message);
+  return data;
+}
+
 export async function voidDocument(documentId, userId) {
   const { data, error } = await supabase.rpc('void_document', { p_document: documentId, p_user: userId });
   if (error) fail(error.message);
@@ -183,7 +193,7 @@ export async function findLocation(businessId, code) {
 
 export async function openOrders(businessId) {
   const { data, error } = await supabase.from('documents')
-    .select('id, number, status, party, total, created_at, document_lines(product_name, quantity, picked)')
+    .select('id, number, status, party, contact, delivery_address, delivery_date, note, total, created_at, document_lines(product_name, quantity, picked)')
     .eq('business_id', businessId).eq('type', 'pedido').in('status', ['abierto', 'preparando'])
     .order('created_at');
   if (error) fail(error.message);

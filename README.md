@@ -62,7 +62,7 @@ Busca productos por nombre parcial o SKU y entiende números como `1.500,50`.
 
 > Si no querés confirmación por email: *Authentication → Providers → Email → Confirm email* desactivado.
 
-Después corré también **`supabase/migration_002_asistente_fotos.sql`** (fotos, medidas, API key) y **`supabase/migration_003_rubros_roles_industrial.sql`** (rubros, módulos, usuarios con roles, tickets, variantes y nivel industrial) y **`supabase/migration_004_admin_plataforma.sql`** (panel de administración, suscripciones, estado de cuenta y tiendas desactivadas) y **`supabase/migration_005_suscripciones.sql`** (planes, precios y suscripción autogestionada con Mercado Pago).
+Después corré también **`supabase/migration_002_asistente_fotos.sql`** (fotos, medidas, API key) y **`supabase/migration_003_rubros_roles_industrial.sql`** (rubros, módulos, usuarios con roles, tickets, variantes y nivel industrial) y **`supabase/migration_004_admin_plataforma.sql`** (panel de administración, suscripciones, estado de cuenta y tiendas desactivadas) y **`supabase/migration_005_suscripciones.sql`** (planes, precios y suscripción autogestionada con Mercado Pago) y **`supabase/migration_006_pedidos_cabecera.sql`** (cabecera de entrega en los pedidos: a quién, teléfono, dirección, fecha y observaciones).
 
 > Dejá activado *Authentication → Providers → Email → Confirm email*: las invitaciones a vendedores se aceptan por email, y la confirmación garantiza que quien entra es el dueño de ese email.
 

@@ -306,3 +306,7 @@ button.nav-item { background: none; border: 0; font: inherit; cursor: pointer; t
 .alert.soft { background: color-mix(in srgb, var(--blue) 12%, transparent); color: var(--text); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
 .trial-bar { background: color-mix(in srgb, var(--blue) 12%, transparent); padding: 8px 14px; border-radius: 10px; margin-bottom: 12px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .trial-bar.red { background: color-mix(in srgb, var(--red) 12%, transparent); }
+
+/* Cabecera de entrega del pedido */
+.card.delivery { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px 16px; padding: 12px 14px; }
+.card.delivery a { color: inherit; text-decoration: underline; }
