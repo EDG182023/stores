@@ -4,6 +4,7 @@ import { createBot } from './bot.js';
 import { api } from './api.js';
 import { keyDiagnostics, supabase } from './supabase.js';
 import { aiDescription } from './llm.js';
+import { startNotifier } from './notify.js';
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC_URL = (process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || '').replace(/\/$/, '');
@@ -24,10 +25,12 @@ app.get('/health', async (_req, res) => {
   let storage = 'ok';
   const { error: se } = await supabase.storage.getBucket('product-images');
   if (se) storage = `falta el bucket product-images (corré migration_002 en Supabase): ${se.message}`;
+  const { error: me } = await supabase.from('business_members').select('user_id', { head: true, count: 'exact' });
+  const migracion = me ? `falta correr migration_003 en Supabase: ${me.message}` : 'ok';
   res.json({
-    ok: supa.ok && db === 'ok',
+    ok: supa.ok && db === 'ok' && !me,
     mode: PUBLIC_URL ? 'webhook' : 'polling',
-    supabase: { ...supa, db, storage },
+    supabase: { ...supa, db, storage, migracion_003: migracion },
     ia: aiDescription() ? `activa (${aiDescription()})` : 'falta GEMINI_API_KEY (gratis en aistudio.google.com)',
     ts: new Date().toISOString(),
   });
@@ -45,6 +48,7 @@ async function main() {
     console.log('Bot en modo polling (local)');
   }
   await bot.registerCommands().catch((e) => console.warn('setMyCommands:', e.message));
+  startNotifier(bot.telegram);
   app.listen(PORT, () => console.log(`Servidor escuchando en :${PORT}`));
 }
 

@@ -62,7 +62,9 @@ Busca productos por nombre parcial o SKU y entiende números como `1.500,50`.
 
 > Si no querés confirmación por email: *Authentication → Providers → Email → Confirm email* desactivado.
 
-Después corré también **`supabase/migration_002_asistente_fotos.sql`** (fotos, medidas, API key).
+Después corré también **`supabase/migration_002_asistente_fotos.sql`** (fotos, medidas, API key) y **`supabase/migration_003_rubros_roles_industrial.sql`** (rubros, módulos, usuarios con roles, tickets, variantes y nivel industrial) y **`supabase/migration_004_admin_plataforma.sql`** (panel de administración, suscripciones, estado de cuenta y tiendas desactivadas).
+
+> Dejá activado *Authentication → Providers → Email → Confirm email*: las invitaciones a vendedores se aceptan por email, y la confirmación garantiza que quien entra es el dueño de ese email.
 
 > ⚠️ En Render, `SUPABASE_SERVICE_ROLE_KEY` debe ser la clave **secret** (`sb_secret_...`) o la **service_role**, nunca la publishable. Si la cargás mal, el bot dice "código inválido". Abrí `https://<tu-backend>.onrender.com/health` para verificarlo.
 
@@ -112,10 +114,40 @@ cd frontend && cp .env.example .env  # completar
 npm install && npm run dev           # http://localhost:5173
 ```
 
+## Rubros, módulos y roles (migration_003)
+
+Al crear un negocio se elige el **rubro** (Ropa, Kiosco, Tienda, Industria). El rubro prende un conjunto de **módulos** que el dueño puede cambiar en *Ajustes → Rubro y módulos*. Lo que está apagado no aparece en el panel, el bot ni el asistente.
+
+| Nivel | Módulos |
+|---|---|
+| Básico | Stock y productos, Ventas (tickets con varios productos y medio de pago), Reposición (lista sugerida), Caja, Multiusuario, Variantes (talle/color con stock propio), Código de barras, Asistente IA y Telegram, Notificaciones |
+| Industrial | Ubicaciones y transferencias, Lotes y vencimientos (sale primero lo que vence antes), Números de serie, Recepciones, Pedidos y picking, Auditoría y conteos |
+
+**Roles**: *Dueño* (todo), *Vendedor* (vende, ve stock y precio de venta, anula sus ventas del día; no ve costos ni ganancias; opcionalmente repone), *Depósito* (sólo industrial: recepciones, transferencias, picking y conteos). Los permisos se validan en la base (RLS y funciones), así que valen igual en la web, Telegram y el asistente. Cada persona vincula su propio chat de Telegram desde *Ajustes*.
+
+**Plan industrial**: lo habilita un administrador de la plataforma. Agregate una vez en el SQL Editor y después cambiá el plan desde *Ajustes*:
+
+```sql
+insert into public.platform_admins(user_id) select id from auth.users where email = 'TU_EMAIL';
+```
+
+**Pruebas de la base**: `sudo ./supabase/tests/run_tests.sh` (Postgres local, nunca producción). Prueba la migración sobre datos viejos, idempotencia, permisos por rol, FEFO, series, pedidos, conteos y avisos. El backend tiene una prueba de punta a punta del bot y el asistente (`INTEGRATION=1 npm test` contra una base de prueba).
+
+## Administración de la plataforma (migration_004)
+
+Si estás en `platform_admins`, aparece **Administración** en el menú: todos los negocios con dueño, rubro, suscripción, usuarios, ventas de los últimos 30 días, última actividad y saldo. Desde el detalle de cada negocio podés:
+
+- Cambiar las prestaciones (Básico / Industrial) y la suscripción (plan, monto, estado, día de cobro, prueba hasta, adicionales).
+- Ver y cargar el **estado de cuenta**: *Generar abonos del mes* crea el cargo de cada suscripción activa (sin duplicar); después lo marcás pagado (con referencia) o lo anulás.
+- Ver los tickets (con sus líneas y quién los hizo) y la auditoría del negocio.
+- **Desactivar la tienda** con un motivo: el negocio puede entrar y ver sus datos, pero la base rechaza ventas, cargas e invitaciones, también desde Telegram y el asistente. Se reactiva con un clic.
+
+El dueño de cada negocio ve su suscripción y su estado de cuenta en *Ajustes*. Los días de prueba se cambian en `public.trial_days()`.
+
+> Nota: el conector MCP para ChatGPT sigue pensado para el dueño (registra movimientos directo, que sólo el dueño puede hacer).
+
 ## Ideas para seguir
-- Varios usuarios por negocio (socios/empleados con roles).
 - Clientes y ventas a cuenta corriente / fiado.
-- Ventas con varios productos (ticket) y medios de pago.
 - Exportar a Excel / PDF.
 - Fotos de productos con Supabase Storage.
 - Audios por Telegram (transcripción en el servidor).

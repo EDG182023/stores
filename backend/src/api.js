@@ -2,6 +2,8 @@ import express from 'express';
 import { supabase } from './supabase.js';
 import { runAgent, aiEnabled } from './agent.js';
 import { transcribe } from './llm.js';
+import { getAccess, resolveBusiness } from './access.js';
+import { loadHistory } from './actions.js';
 
 export const api = express.Router();
 
@@ -9,32 +11,39 @@ export const api = express.Router();
 api.use((req, res, next) => {
   res.setHeader('Access-Control-Allow-Origin', req.headers.origin || '*');
   res.setHeader('Vary', 'Origin');
-  res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-Api-Key');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-Api-Key, X-Business-Id');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
   if (req.method === 'OPTIONS') return res.sendStatus(204);
   return next();
 });
 api.use(express.json({ limit: '12mb' }));
 
-/** Valida el JWT de Supabase y carga el negocio del usuario */
+/** Valida el JWT de Supabase y carga el negocio elegido (header X-Business-Id) y el rol del usuario */
 async function auth(req, res, next) {
   const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
   if (!token) return res.status(401).json({ error: 'Falta iniciar sesión' });
   const { data, error } = await supabase.auth.getUser(token);
   if (error || !data?.user) return res.status(401).json({ error: 'Sesión vencida, volvé a ingresar' });
-  const { data: business } = await supabase.from('businesses').select('id, name, currency')
-    .eq('owner_id', data.user.id).order('created_at').limit(1).maybeSingle();
-  if (!business) return res.status(404).json({ error: 'Creá tu negocio primero' });
-  req.user = data.user;
-  req.business = business;
-  return next();
+  try {
+    const business = await resolveBusiness(data.user.id, req.headers['x-business-id']);
+    if (!business) return res.status(404).json({ error: 'Creá tu negocio primero' });
+    const access = await getAccess(business.id, data.user.id);
+    if (!access) return res.status(403).json({ error: 'No tenés acceso a este negocio' });
+    req.user = data.user;
+    req.business = business;
+    req.access = access;
+    return next();
+  } catch (e) {
+    console.error('[auth]', e.message);
+    return res.status(500).json({ error: e.message });
+  }
 }
 
 api.get('/status', (_req, res) => res.json({ ai: aiEnabled() }));
 
 // ---------- Asistente ----------
 api.post('/chat', auth, async (req, res) => {
-  const { message = '', history = [], image_url: imageUrl } = req.body || {};
+  const { message = '', image_url: imageUrl } = req.body || {};
   if (!message.trim() && !imageUrl) return res.status(400).json({ error: 'Mensaje vacío' });
   // Sólo se aceptan fotos subidas al Storage del propio negocio
   if (imageUrl && !imageUrl.includes(`/product-images/${req.business.id}/`)) {
@@ -42,7 +51,7 @@ api.post('/chat', auth, async (req, res) => {
   }
   try {
     const out = await runAgent({
-      business: req.business, history, message, imageUrl, source: 'asistente', createdBy: req.user.id,
+      business: req.business, access: req.access, userId: req.user.id, message, imageUrl, source: 'asistente',
     });
     return res.json(out);
   } catch (e) {
@@ -52,6 +61,18 @@ api.post('/chat', auth, async (req, res) => {
         : 'Error del asistente: ' + (e.message || 'desconocido');
     return res.status(500).json({ error: msg });
   }
+});
+
+// Historial guardado del asistente (por usuario y negocio)
+api.get('/chat/history', auth, async (req, res) => {
+  const list = await loadHistory({ businessId: req.business.id, userId: req.user.id, limit: 40 });
+  return res.json({ messages: list.map((m) => ({ role: m.role, content: m.content, image: m.image_url || undefined })) });
+});
+api.delete('/chat/history', auth, async (req, res) => {
+  const { error } = await supabase.from('assistant_messages').delete()
+    .eq('business_id', req.business.id).eq('user_id', req.user.id).is('chat_id', null);
+  if (error) return res.status(500).json({ error: error.message });
+  return res.json({ ok: true });
 });
 
 // ---------- Audio a texto (para navegadores sin dictado) ----------
@@ -75,8 +96,8 @@ api.get('/v1/catalog', async (req, res) => {
   const { data: b } = await supabase.from('businesses').select('id, name, currency').eq('api_key', String(key)).maybeSingle();
   if (!b) return res.status(401).json({ error: 'API key inválida' });
   let q = supabase.from('products')
-    .select('id, name, sku, barcode, category, brand, description, sale_price, stock, image_url, weight_kg, length_cm, width_cm, height_cm, attributes, updated_at')
-    .eq('business_id', b.id).eq('active', true).order('name');
+    .select('id, name, sku, barcode, category, brand, description, sale_price, stock, unit, parent_id, image_url, weight_kg, length_cm, width_cm, height_cm, attributes, updated_at')
+    .eq('business_id', b.id).eq('active', true).eq('is_group', false).order('name');
   if (req.query.in_stock === 'true') q = q.gt('stock', 0);
   if (req.query.updated_since) q = q.gte('updated_at', String(req.query.updated_since));
   const { data, error } = await q;
@@ -87,7 +108,8 @@ api.get('/v1/catalog', async (req, res) => {
     count: data.length,
     products: data.map((p) => ({
       id: p.id, sku: p.sku, barcode: p.barcode, name: p.name, category: p.category, brand: p.brand,
-      description: p.description, price: Number(p.sale_price), stock: Number(p.stock), image: p.image_url,
+      description: p.description, price: Number(p.sale_price), stock: Number(p.stock), unit: p.unit,
+      group_id: p.parent_id || undefined, image: p.image_url,
       weight_kg: p.weight_kg !== null ? Number(p.weight_kg) : null,
       dimensions_cm: { length: p.length_cm, width: p.width_cm, height: p.height_cm },
       attributes: p.attributes, updated_at: p.updated_at,
