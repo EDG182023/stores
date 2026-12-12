@@ -346,3 +346,6 @@ button.nav-item { background: none; border: 0; font: inherit; cursor: pointer; t
   body.printing-labels .print-area.big .label { height: 60mm; }
   @page { margin: 8mm; }
 }
+/* Cabecera de entrega del pedido */
+.card.delivery { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px 16px; padding: 12px 14px; }
+.card.delivery a { color: inherit; text-decoration: underline; }
