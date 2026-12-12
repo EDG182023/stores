@@ -27,4 +27,8 @@ t test_004.sql
 run migration_005_suscripciones.sql -1
 run migration_005_suscripciones.sql -1
 t test_005.sql
+# La 007 (posiciones, picking y recepción) no depende de la 006
+run migration_007_posiciones_picking_recepcion.sql -1
+run migration_007_posiciones_picking_recepcion.sql -1
+t test_007.sql
 rm -rf "$TMP"
