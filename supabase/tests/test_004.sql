@@ -56,6 +56,13 @@ select t.ok((select plan = 'comercio' and amount = 15000 and addons = '{asistent
             'el admin define plan, monto y add-ons');
 select t.ok(admin_generate_month() >= 1, 'genera el abono del mes');
 select t.ok(admin_generate_month() = 0, 'no duplica el abono del mes');
+reset role;
+insert into businesses(owner_id, name) values (:'dora', 'Kiosco MP');
+update subscriptions set status = 'activa', amount = 9000, mp_preapproval_id = 'pre-1'
+ where business_id = (select id from businesses where name = 'Kiosco MP');
+:as_admin
+select t.ok(admin_generate_month() = 0 and not exists (select 1 from payments p join businesses b on b.id = p.business_id where b.name = 'Kiosco MP'),
+            'no genera abono a las suscripciones de Mercado Pago (se cobran solas)');
 select t.ok((select (x->>'balance')::numeric = 15000 from jsonb_array_elements(admin_businesses()) x where x->>'id' = :'shop'),
             'el saldo pendiente es el abono');
 select admin_add_charge(:'shop', 3000, 'Usuario extra');
