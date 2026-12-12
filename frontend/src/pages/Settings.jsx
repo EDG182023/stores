@@ -6,6 +6,7 @@ import { CURRENCIES, ROLES, dateTime, money, dateOnly } from '../lib/format.js';
 import { API_URL, rpc } from '../lib/api.js';
 import Modal from '../components/Modal.jsx';
 import { NewBusinessForm } from './Onboarding.jsx';
+import { Link } from 'react-router-dom';
 
 const BOT = import.meta.env.VITE_TELEGRAM_BOT_USERNAME;
 
@@ -174,6 +175,10 @@ function ModulesCard() {
   const [on, setOn] = useState(business.modules || []);
   const [settings, setSettings] = useState(business.settings || {});
   const [msg, setMsg] = useState('');
+  const [entitled, setEntitled] = useState(null);   // módulos que incluye el plan contratado
+  useEffect(() => {
+    supabase.rpc('entitled_modules', { p_business: business.id }).then(({ data }) => setEntitled(data || null), () => {});
+  }, [business.id, business.plan]);
   useEffect(() => {
     supabase.from('modules').select('*').order('sort').then(({ data }) => setModules(data || []));
     supabase.from('rubros').select('*').order('sort').then(({ data }) => setRubros(data || []));
@@ -205,11 +210,12 @@ function ModulesCard() {
   const setOpt = (k, v) => setSettings((x) => ({ ...x, [k]: v }));
 
   const group = (level) => modules.filter((m) => m.level === level).map((m) => {
-    const locked = m.core || (m.level === 'industrial' && !industrial);
+    const notInPlan = entitled ? !entitled.includes(m.code) : (m.level === 'industrial' && !industrial);
+    const locked = m.core || notInPlan;
     return (
       <label key={m.code} className={`mod${locked ? ' locked' : ''}`}>
         <input type="checkbox" checked={on.includes(m.code)} disabled={locked} onChange={() => toggle(m.code)} />
-        <span><b>{m.name}</b><br /><span className="muted small">{m.description}{m.core ? ' · siempre activo' : ''}</span></span>
+        <span><b>{m.name}</b><br /><span className="muted small">{m.description}{m.core ? ' · siempre activo' : ''}{!m.core && notInPlan ? ' · no está en tu plan' : ''}</span></span>
       </label>
     );
   });
@@ -235,7 +241,7 @@ function ModulesCard() {
         <div><h4>Básico</h4><div className="mod-list">{group('basico')}</div></div>
         <div>
           <h4>Industrial</h4>
-          {!industrial && <p className="muted small">Ubicaciones, lotes, series, recepciones, pedidos y auditoría los habilita el administrador de StockFácil.</p>}
+          {!industrial && <p className="muted small">Ubicaciones, lotes, series, recepciones, pedidos y auditoría se suman desde <Link to="/plan">Plan y facturación</Link>.</p>}
           <div className="mod-list">{group('industrial')}</div>
         </div>
       </div>

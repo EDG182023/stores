@@ -62,7 +62,7 @@ Busca productos por nombre parcial o SKU y entiende números como `1.500,50`.
 
 > Si no querés confirmación por email: *Authentication → Providers → Email → Confirm email* desactivado.
 
-Después corré también **`supabase/migration_002_asistente_fotos.sql`** (fotos, medidas, API key) y **`supabase/migration_003_rubros_roles_industrial.sql`** (rubros, módulos, usuarios con roles, tickets, variantes y nivel industrial) y **`supabase/migration_004_admin_plataforma.sql`** (panel de administración, suscripciones, estado de cuenta y tiendas desactivadas).
+Después corré también **`supabase/migration_002_asistente_fotos.sql`** (fotos, medidas, API key) y **`supabase/migration_003_rubros_roles_industrial.sql`** (rubros, módulos, usuarios con roles, tickets, variantes y nivel industrial) y **`supabase/migration_004_admin_plataforma.sql`** (panel de administración, suscripciones, estado de cuenta y tiendas desactivadas) y **`supabase/migration_005_suscripciones.sql`** (planes, precios y suscripción autogestionada con Mercado Pago).
 
 > Dejá activado *Authentication → Providers → Email → Confirm email*: las invitaciones a vendedores se aceptan por email, y la confirmación garantiza que quien entra es el dueño de ese email.
 
@@ -145,6 +145,31 @@ Si estás en `platform_admins`, aparece **Administración** en el menú: todos l
 El dueño de cada negocio ve su suscripción y su estado de cuenta en *Ajustes*. Los días de prueba se cambian en `public.trial_days()`.
 
 > Nota: el conector MCP para ChatGPT sigue pensado para el dueño (registra movimientos directo, que sólo el dueño puede hacer).
+
+## Planes y suscripción autogestionada (migration_005)
+
+Cada negocio arranca con **14 días de prueba con todo habilitado**. En **Plan y facturación** (abajo en el menú) el dueño elige plan, suma add-ons, ve el total en vivo y se suscribe con Mercado Pago.
+
+| Plan | Precio / mes | Incluye |
+|---|---|---|
+| Emprendedor | $14.900 | Stock, ventas, caja, reposición, variantes, código de barras, asistente (150 mensajes por mes), 2 usuarios |
+| Comercio | $29.900 | Todo lo básico + avisos, asistente sin tope, 5 usuarios |
+| Industrial | $69.900 | Todo: ubicaciones, lotes, series, recepciones, pedidos, auditoría, rol depósito, usuarios ilimitados |
+
+Add-ons: cada módulo industrial suelto $9.900 y usuario extra $2.900. Pago anual = 10 meses. Si el plan Industrial le sale igual o hasta 10% más, se lo sugiere.
+
+- **Precios**: tabla `plan_prices`. Un administrador la puede editar (SQL Editor o panel) y no hace falta tocar código. Los suscriptos ya activos siguen pagando su monto hasta que cambien de plan.
+- **Topes**: los módulos que se pueden prender salen de la suscripción (`entitled_modules`), los usuarios se controlan al invitar y los mensajes del asistente se cuentan por mes (`ai_usage`).
+- **Cobro**: suscripción de Mercado Pago sin plan asociado (el monto depende de lo que elige cada uno). Subir o bajar de plan aplica en el momento y el nuevo monto se cobra desde el próximo cobro, sin prorrateo.
+- **Vencimientos**: el servidor revisa cada hora (`billing_sweep`). Prueba vencida o cobro atrasado más de 7 días → la cuenta queda en solo lectura (no se borra nada). Al pagar se reactiva sola. Si la desactivó un administrador, no se reactiva sola.
+
+### Configurar Mercado Pago
+1. En <https://www.mercadopago.com.ar/developers/panel/app> creá una aplicación (producto: Suscripciones).
+2. En Render cargá `MP_ACCESS_TOKEN` (credenciales de producción; para probar, las de prueba).
+3. En la aplicación → **Webhooks**: URL `https://<tu-backend>.onrender.com/api/billing/webhook`, eventos **Planes y suscripciones** (`subscription_preapproval` y `subscription_authorized_payment`). Copiá la clave secreta a `MP_WEBHOOK_SECRET` en Render.
+4. Listo: el botón *Suscribirme con Mercado Pago* lleva al checkout y, al volver, la cuenta queda activa.
+
+> El email que pone el cliente tiene que ser el de su cuenta de Mercado Pago: Mercado Pago rechaza el pago si no coincide.
 
 ## Ideas para seguir
 - Clientes y ventas a cuenta corriente / fiado.

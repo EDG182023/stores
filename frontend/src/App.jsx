@@ -18,6 +18,7 @@ import Audit from './pages/Audit.jsx';
 import Notifications from './pages/Notifications.jsx';
 import OAuthConsent from './pages/OAuthConsent.jsx';
 import Admin from './pages/Admin.jsx';
+import Plan from './pages/Plan.jsx';
 
 export default function App() {
   const [session, setSession] = useState(undefined);
@@ -55,6 +56,7 @@ export function screens({ can, hasModule, isPlatformAdmin }) {
   if (hasModule('auditoria') && can('ver_costos')) s.push({ path: '/auditoria', label: 'Auditoría', icon: '🕵️', element: <Audit /> });
   if (hasModule('notificaciones')) s.push({ path: '/avisos', label: 'Avisos', icon: '🔔', element: <Notifications />, hidden: true });
   if (isPlatformAdmin) s.push({ path: '/admin', label: 'Administración', icon: '🛡️', element: <Admin /> });
+  if (can('configurar')) s.push({ path: '/plan', label: 'Plan', icon: '💳', element: <Plan />, hidden: true });
   s.push({ path: '/configuracion', label: 'Ajustes', icon: '⚙️', element: <Settings /> });
   return s;
 }

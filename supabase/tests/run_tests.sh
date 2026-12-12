@@ -18,8 +18,13 @@ run migration_003_rubros_roles_industrial.sql -1
 run migration_004_admin_plataforma.sql -1
 run migration_003_rubros_roles_industrial.sql -1
 run migration_004_admin_plataforma.sql -1
-for t in test_003.sql test_004.sql; do
-  su postgres -c "psql -q -X -t -v ON_ERROR_STOP=1 -d $DB -f $TMP/$t" 2>&1 \
-    | grep -E "ok  |ERROR|FALLÓ|PASARON|CONTEXT" | sed "s/^psql:[^ ]* NOTICE:  //"
-done
+t() { su postgres -c "psql -q -X -t -v ON_ERROR_STOP=1 -d $DB -f $TMP/$1" 2>&1 \
+    | grep -E "ok  |ERROR|FALLÓ|PASARON|CONTEXT" | sed "s/^psql:[^ ]* NOTICE:  //"; }
+t test_003.sql
+t test_004.sql
+# La 005 cambia la regla del plan: lo define la suscripción (en la prueba gratis, todo).
+# Por eso se aplica después de probar la 003 y la 004.
+run migration_005_suscripciones.sql -1
+run migration_005_suscripciones.sql -1
+t test_005.sql
 rm -rf "$TMP"
