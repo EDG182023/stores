@@ -34,4 +34,8 @@ t test_006.sql
 run migration_007_posiciones_picking_recepcion.sql -1
 run migration_007_posiciones_picking_recepcion.sql -1
 t test_007.sql
+# La 008 (roles por trabajo y picking con responsable) va después de la 007
+run migration_008_roles_deposito.sql -1
+run migration_008_roles_deposito.sql -1
+t test_008.sql
 rm -rf "$TMP"

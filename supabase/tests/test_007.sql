@@ -17,7 +17,7 @@
 \set as_gus 'select set_config(''request.jwt.claims'', ''{"sub":"00000000-0000-0000-0000-0000000000f1","email":"gus@test.com","role":"authenticated"}'', false); set role authenticated;'
 
 reset role;
-insert into auth.users(id, email) values (:'gus', 'gus@test.com');
+insert into auth.users(id, email) values (:'gus', 'gus@test.com') on conflict do nothing;
 insert into businesses(id, owner_id, name, rubro) values (:'dep', :'gus', 'Distribuidora Gus', 'industria');
 update businesses set modules = modules || '{ubicaciones,lotes,series,recepciones,pedidos}' where id = :'dep';
 :as_gus
