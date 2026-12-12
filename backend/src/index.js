@@ -5,6 +5,7 @@ import { api } from './api.js';
 import { keyDiagnostics, supabase } from './supabase.js';
 import { aiDescription } from './llm.js';
 import { startNotifier } from './notify.js';
+import { startBillingSweep } from './billing.js';
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC_URL = (process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || '').replace(/\/$/, '');
@@ -49,6 +50,7 @@ async function main() {
   }
   await bot.registerCommands().catch((e) => console.warn('setMyCommands:', e.message));
   startNotifier(bot.telegram);
+  startBillingSweep();
   app.listen(PORT, () => console.log(`Servidor escuchando en :${PORT}`));
 }
 
