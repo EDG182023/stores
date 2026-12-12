@@ -51,7 +51,20 @@ export const PAYMENTS = [
   ['transferencia', 'Transferencia'], ['mercadopago', 'Mercado Pago'], ['otro', 'Otro'],
 ];
 
-export const ROLES = { dueno: 'Dueño', vendedor: 'Vendedor', deposito: 'Depósito' };
+export const ROLES = { dueno: 'Dueño', encargado: 'Encargado', vendedor: 'Vendedor', deposito: 'Operario' };
+
+/** Grupos del menú, en orden. Las pantallas sin grupo van arriba de todo. */
+export const GROUPS = [
+  ['vender', 'Vender'], ['stock', 'Stock'], ['deposito', 'Depósito'], ['negocio', 'Negocio'],
+];
+
+/** Tareas que el dueño le puede tildar a un operario */
+export const TASKS = [
+  ['recibir', 'Recibir', '📥'], ['preparar', 'Preparar pedidos', '🧭'], ['contar', 'Contar', '🔢'], ['mover', 'Mover', '↔️'],
+];
+
+/** Módulos que hacen que el negocio "tenga depósito" */
+export const DEPOT_MODULES = ['ubicaciones', 'lotes', 'series', 'recepciones', 'pedidos', 'auditoria'];
 
 export const DOC_STATUS = {
   abierto: { label: 'Abierto', cls: 'blue' }, preparando: { label: 'Preparando', cls: 'yellow' },

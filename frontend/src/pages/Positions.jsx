@@ -12,7 +12,7 @@ import { onDataChanged, rpc } from '../lib/api.js';
  *  escaneo para ver/guardar/mover mercadería y reglas de picking y de ubicación. */
 export default function Positions() {
   const { business, can } = useBusiness();
-  const admin = can('configurar');
+  const admin = can('configurar_deposito');
   const [tab, setTab] = useState(admin ? 'posiciones' : 'escanear');
   const [locations, setLocations] = useState([]);
   const [usage, setUsage] = useState({});

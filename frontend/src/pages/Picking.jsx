@@ -10,43 +10,72 @@ const STRAT = { fefo: 'FEFO', fifo: 'FIFO', lifo: 'LIFO' };
 /** Picking: elegís un pedido y el sistema arma el recorrido por posiciones.
  *  Escaneás la posición, después el producto, y queda tomado. */
 export default function Picking() {
-  const { business } = useBusiness();
+  const { business, can, session } = useBusiness();
   const [orders, setOrders] = useState([]);
+  const [names, setNames] = useState({});
+  const [msg, setMsg] = useState(null);
+  const boss = can('configurar_deposito');
   const [open, setOpen] = useState(() => new URLSearchParams(window.location.search).get('pedido'));
 
   const load = useCallback(async () => {
-    const { data } = await supabase.from('documents').select('id, number, status, party, note, created_at, document_lines(quantity, picked)')
-      .eq('business_id', business.id).eq('type', 'pedido').in('status', ['abierto', 'preparando'])
-      .order('created_at', { ascending: true }).limit(200);
+    const [{ data }, { data: m }] = await Promise.all([
+      supabase.from('documents').select('id, number, status, party, note, created_at, picker_id, document_lines(quantity, picked)')
+        .eq('business_id', business.id).eq('type', 'pedido').in('status', ['abierto', 'preparando'])
+        .order('created_at', { ascending: true }).limit(200),
+      supabase.from('business_members').select('user_id, name, email').eq('business_id', business.id),
+    ]);
     setOrders(data || []);
+    setNames(Object.fromEntries((m || []).map((x) => [x.user_id, x.name || x.email || 'otra persona'])));
   }, [business.id]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => onDataChanged(load), [load]);
+
+  async function next() {
+    setMsg(null);
+    try {
+      const r = await rpc('take_next_order', { p_business: business.id });
+      if (!r) { setMsg('No hay pedidos libres para preparar.'); return; }
+      setOpen(r.document_id);
+    } catch (e) { setMsg(e.message); }
+  }
+  async function release(e, id) {
+    e.stopPropagation();
+    try { await rpc('release_order', { p_document: id }); load(); } catch (err) { setMsg(err.message); }
+  }
 
   if (open) return <Route id={open} business={business} onBack={() => { setOpen(null); window.history.replaceState(null, '', '/picking'); load(); }} />;
 
   return (
     <div className="page">
       <header className="page-head">
-        <div><h1>Picking</h1><p className="muted">Elegí un pedido: te armo el recorrido por posiciones, en orden y con lo que hay que sacar de cada una.</p></div>
+        <div><h1>Picking</h1><p className="muted">Tomá el siguiente pedido o elegí uno: te armo el recorrido por posiciones. El pedido queda a tu nombre para que nadie más lo toque.</p></div>
+        {can('deposito') && <button className="btn primary" onClick={next}>▶ Tomar siguiente pedido</button>}
       </header>
+      {msg && <div className="notice">{msg}</div>}
       <div className="card no-pad">
         {orders.length === 0 ? <p className="empty muted">No hay pedidos para preparar. Se cargan desde Pedidos.</p> : (
           <div className="table-wrap">
             <table className="table">
-              <thead><tr><th>#</th><th>Cliente</th><th>Cargado</th><th>Avance</th><th>Estado</th><th /></tr></thead>
+              <thead><tr><th>#</th><th>Cliente</th><th>Cargado</th><th>Avance</th><th>Prepara</th><th /></tr></thead>
               <tbody>
                 {orders.map((o) => {
                   const q = o.document_lines.reduce((t, l) => t + Number(l.quantity), 0);
                   const p = o.document_lines.reduce((t, l) => t + Number(l.picked), 0);
+                  const mine = o.picker_id === session.user.id;
+                  const other = o.picker_id && !mine;
+                  const locked = other && !boss;
                   return (
-                    <tr key={o.id} className="clickable" onClick={() => setOpen(o.id)}>
+                    <tr key={o.id} className={locked ? '' : 'clickable'} onClick={() => !locked && setOpen(o.id)}>
                       <td className="strong">{o.number}</td>
                       <td>{o.party || '—'}{o.note && <div className="muted small">{o.note}</div>}</td>
                       <td className="nowrap">{dateTime(o.created_at)}</td>
                       <td style={{ minWidth: 120 }}><div className="progress"><div style={{ width: `${q ? (p / q) * 100 : 0}%` }} /></div><span className="muted small">{num(p)} de {num(q)}</span></td>
-                      <td><span className={`badge ${DOC_STATUS[o.status]?.cls}`}>{DOC_STATUS[o.status]?.label}</span></td>
-                      <td><button className="btn small blue">{o.status === 'preparando' ? 'Seguir' : 'Preparar'}</button></td>
+                      <td>{o.picker_id ? <span className={`badge ${mine ? 'green' : 'yellow'}`}>{mine ? 'Vos' : names[o.picker_id] || 'Otra persona'}</span>
+                        : <span className={`badge ${DOC_STATUS[o.status]?.cls}`}>{DOC_STATUS[o.status]?.label}</span>}</td>
+                      <td className="nowrap">
+                        {!locked && <button className="btn small blue">{mine || o.status === 'preparando' ? 'Seguir' : 'Preparar'}</button>}
+                        {o.picker_id && (mine || boss) && <button className="btn small ghost" onClick={(e) => release(e, o.id)}>Soltar</button>}
+                      </td>
                     </tr>
                   );
                 })}

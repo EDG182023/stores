@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, NavLink, Outlet } from 'react-router-dom';
 import { supabase } from '../lib/supabase.js';
 import { useBusiness } from '../lib/BusinessContext.jsx';
-import { ROLES } from '../lib/format.js';
+import { GROUPS, ROLES } from '../lib/format.js';
 import Assistant from './Assistant.jsx';
 
 export default function Layout({ screens }) {
@@ -40,11 +40,15 @@ export default function Layout({ screens }) {
     ? Math.ceil((new Date(`${sub.trial_ends_at}T23:59:59`) - new Date()) / 86400000) : null;
 
   const item = (n) => (
-    <NavLink key={n.path} to={n.path} end={n.path === '/'} className={({ isActive }) => `nav-item${isActive ? ' active' : ''}`}>
+    <NavLink key={n.path} to={n.path} className={({ isActive }) => `nav-item${isActive ? ' active' : ''}`}>
       <span className="nav-icon">{n.icon}</span><span className="nav-label">{n.label}</span>
     </NavLink>
   );
-  const last = nav[nav.length - 1]; // Ajustes va al final, después del asistente
+  // Arriba lo de cada rol (Inicio, Tareas, Administración); después los grupos.
+  // Los títulos de grupo sólo se muestran si hay más de un grupo con pantallas.
+  const top = nav.filter((n) => !n.group);
+  const groups = GROUPS.map(([k, l]) => [k, l, nav.filter((n) => n.group === k)]).filter(([, , items]) => items.length);
+  const titled = groups.length > 1;
 
   return (
     <div className={`app${chatOpen ? ' chat-open' : ''}`}>
@@ -57,7 +61,7 @@ export default function Layout({ screens }) {
         ) : <div className="biz-name" title={business.name}>{business.name}</div>}
         <div className="biz-role muted small">{ROLES[role] || role}{business.plan === 'industrial' ? ' · Industrial' : ''}</div>
         <nav>
-          {nav.slice(0, -1).map(item)}
+          {top.map(item)}
           {alerts && (
             <NavLink to="/avisos" className={({ isActive }) => `nav-item${isActive ? ' active' : ''}`}>
               <span className="nav-icon">🔔{unread > 0 && <span className="dot">{unread > 9 ? '9+' : unread}</span>}</span><span className="nav-label">Avisos</span>
@@ -68,7 +72,12 @@ export default function Layout({ screens }) {
               <span className="nav-icon">✨</span><span className="nav-label">Asistente</span>
             </button>
           )}
-          {item(last)}
+          {groups.map(([k, l, items]) => (
+            <div key={k} className="nav-group" role="group" aria-label={l}>
+              {titled && <div className="nav-group-title">{l}</div>}
+              {items.map(item)}
+            </div>
+          ))}
         </nav>
         <div className="sidebar-foot">
           <div className="muted small ellipsis">{session.user.email}</div>

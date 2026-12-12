@@ -57,7 +57,7 @@ export default function Stock() {
         </div>
         <div className="btn-group">
           {useLoc && can('deposito') && <button className="btn blue" onClick={() => setTransfer({})}>↔️ Transferir</button>}
-          {useLoc && (can('configurar') || can('deposito')) && <Link className="btn ghost" to="/posiciones">🏷️ Posiciones</Link>}
+          {useLoc && (can('configurar_deposito') || can('tarea_mover')) && <Link className="btn ghost" to="/posiciones">🏷️ Posiciones</Link>}
         </div>
       </header>
 

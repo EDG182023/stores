@@ -7,7 +7,7 @@ import { onDataChanged, rpc } from '../lib/api.js';
 
 /** Reposición (compras) y, en el nivel industrial, recepción con ubicación, lote, vencimiento y serie */
 export default function Replenish() {
-  const { business, can, hasModule } = useBusiness();
+  const { business, can, hasModule, isOperario } = useBusiness();
   const cur = business.currency;
   const costs = can('ver_costos');
   const reception = hasModule('recepciones');
@@ -113,12 +113,13 @@ export default function Replenish() {
     <div className="page">
       <header className="page-head">
         <div>
-          <h1>{reception ? 'Recepción de mercadería' : 'Reponer'}</h1>
+          <h1>{reception ? 'Recepción de mercadería' : 'Compras'}</h1>
           <p className="muted">{reception ? 'Proveedor, productos, lote o serie, vencimiento y cantidad. La ubicación se asigna sola (o la elegís / escaneás).' : 'Armá la compra y se suma al stock.'}</p>
         </div>
       </header>
 
-      {suggested.length > 0 && (
+      {/* Qué comprar es cosa del dueño o del encargado; el operario sólo registra lo que llegó */}
+      {!isOperario && suggested.length > 0 && (
         <div className="card no-pad">
           <div className="page-head" style={{ padding: '14px 16px 0' }}>
             <h3>⚠️ Para reponer ({suggested.length})</h3>

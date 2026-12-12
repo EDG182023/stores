@@ -228,7 +228,8 @@ const toOpenAI = (tools) => tools.map((t) => ({
 const ROLE_TEXT = {
   dueno: 'el dueño (tiene acceso a todo)',
   vendedor: 'un vendedor: puede vender, ver stock y precios, y anular sus ventas de hoy. NO tiene acceso a costos, ganancias ni resúmenes: si los pide, explicale amablemente que eso lo ve el dueño',
-  deposito: 'del depósito: recibe mercadería, mueve stock entre ubicaciones, prepara y despacha pedidos. NO ve costos ni ganancias',
+  encargado: 'el encargado del depósito: recibe mercadería, mueve stock, ajusta, prepara y despacha pedidos y configura posiciones. NO ve costos, ganancias ni caja',
+  deposito: 'un operario del depósito: hace sólo las tareas que tiene habilitadas (recibir, preparar pedidos, contar, mover). NO ve costos ni ganancias',
 };
 
 function systemPrompt(business, access) {

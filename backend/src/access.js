@@ -5,7 +5,7 @@ import { readOnlyIfDisabled } from './readonly.js';
 
 export { readOnlyIfDisabled, DISABLED_TEXT } from './readonly.js';
 
-export const ROLE_LABEL = { dueno: 'Dueño', vendedor: 'Vendedor', deposito: 'Depósito' };
+export const ROLE_LABEL = { dueno: 'Dueño', encargado: 'Encargado', vendedor: 'Vendedor', deposito: 'Operario' };
 
 /** { role, perms[], modules[], plan, rubro, settings, timezone } o null si no es miembro */
 export async function getAccess(businessId, userId) {

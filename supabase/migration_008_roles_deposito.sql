@@ -304,7 +304,8 @@ begin
               where business_id = p_business and type = 'pedido' and status in ('abierto','preparando')
                 and picker_id = uid),
     'en_curso', (select coalesce(jsonb_agg(jsonb_build_object('document_id', d.id, 'number', d.number,
-                                  'party', d.party, 'picker', public._member_name(p_business, d.picker_id))
+                                  'party', d.party, 'picker_id', d.picker_id,
+                                  'picker', public._member_name(p_business, d.picker_id))
                                   order by d.created_at), '[]'::jsonb)
                    from public.documents d
                   where d.business_id = p_business and d.type = 'pedido' and d.status in ('abierto','preparando')
