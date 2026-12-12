@@ -19,6 +19,8 @@ import Notifications from './pages/Notifications.jsx';
 import OAuthConsent from './pages/OAuthConsent.jsx';
 import Admin from './pages/Admin.jsx';
 import Plan from './pages/Plan.jsx';
+import Picking from './pages/Picking.jsx';
+import Positions from './pages/Positions.jsx';
 
 export default function App() {
   const [session, setSession] = useState(undefined);
@@ -50,7 +52,9 @@ export function screens({ can, hasModule, isPlatformAdmin }) {
   s.push({ path: '/productos', label: 'Productos', icon: '📦', element: <Products /> });
   if (can('reponer') && hasModule('reposicion')) s.push({ path: '/reponer', label: hasModule('recepciones') ? 'Recepción' : 'Reponer', icon: '🚚', element: <Replenish /> });
   if (hasModule('pedidos') && (can('pedidos') || can('deposito'))) s.push({ path: '/pedidos', label: 'Pedidos', icon: '📋', element: <Orders /> });
+  if (hasModule('pedidos') && (can('deposito') || can('pedidos'))) s.push({ path: '/picking', label: 'Picking', icon: '🧭', element: <Picking /> });
   if (hasModule('ubicaciones') || hasModule('lotes') || hasModule('series')) s.push({ path: '/existencias', label: 'Existencias', icon: '🏬', element: <Stock /> });
+  if (hasModule('ubicaciones') && (can('configurar') || can('deposito'))) s.push({ path: '/posiciones', label: 'Posiciones', icon: '🏷️', element: <Positions /> });
   if (hasModule('auditoria') && (can('deposito') || can('ajustar'))) s.push({ path: '/conteos', label: 'Conteos', icon: '🔢', element: <Counts /> });
   if (can('ver_costos')) s.push({ path: '/movimientos', label: 'Movimientos', icon: '🧾', element: <Movements /> });
   if (hasModule('auditoria') && can('ver_costos')) s.push({ path: '/auditoria', label: 'Auditoría', icon: '🕵️', element: <Audit /> });

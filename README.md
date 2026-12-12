@@ -190,3 +190,13 @@ y `created_by = 'ChatGPT · <email>'`.
 - Requiere en Supabase: **Authentication → OAuth Server** activado, registro dinámico de clientes y ruta de autorización `/oauth/consent`.
 - La pantalla de consentimiento está en `frontend/src/pages/OAuthConsent.jsx`.
 - Publicar: `supabase functions deploy mcp-stock --no-verify-jwt`
+
+## Depósito: posiciones, picking y recepción (migration_007)
+
+Corré **`supabase/migration_007_posiciones_picking_recepcion.sql`** (no depende de la 006). Es un WMS simple: todo funciona sin configurar nada y las reglas son opcionales.
+
+- **Posiciones** (menú *Posiciones*, con el módulo de ubicaciones): código, nombre, zona, tipo (picking, reserva, recepción, despacho), estado de la mercadería (disponible, cuarentena, dañado, devolución) y orden de recorrido opcional. *Generar varias* crea una serie (ej. `A-01-01` a `A-05-04`) y *Rótulos* imprime etiquetas con código de barras Code 128 (el código de la posición). La pestaña *Escanear* muestra qué hay en una posición, guarda mercadería ahí o la mueve a otra.
+- **Picking** (menú *Picking*, con el módulo de pedidos): arma el recorrido del pedido parada por parada. Se escanea la posición y después el producto (o se toca *Tomé*); al despachar, la venta sale exactamente de donde se tomó. Por defecto: FEFO si el producto vence, si no FIFO; sólo mercadería disponible y sin vencer.
+- **Reglas de picking** (por producto, categoría o general): FEFO / FIFO / LIFO, zonas a buscar primero, tipo de posición, estado permitido y días mínimos al vencimiento.
+- **Recepción**: proveedor, remito, productos (escaneando el código), lote o serie (varias series separadas por coma), vencimiento y cantidad. La ubicación es *Automática* (reglas de ubicación: donde ya está el producto, primera posición vacía de una zona, o una posición fija) o se elige / escanea a mano. Al registrar muestra dónde guardar cada cosa.
+- **Escáner**: lector USB/Bluetooth (funciona como teclado + Enter) o la cámara del celular (📷).
