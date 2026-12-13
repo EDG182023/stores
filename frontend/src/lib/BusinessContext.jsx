@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { supabase } from './supabase.js';
-import { setCurrentBusinessId } from './api.js';
+import { setCurrentBusinessId, wakeServer } from './api.js';
 import { DEPOT_MODULES } from './format.js';
 
 const Ctx = createContext(null);
@@ -52,6 +52,8 @@ export function BusinessProvider({ session, children }) {
   }, [session.user.id, select]);
 
   useEffect(() => { reload(); }, [reload]);
+  // Con la sesión abierta despertamos el backend: así el asistente responde rápido desde el primer mensaje
+  useEffect(() => { wakeServer(); }, []);
 
   // Actualiza el negocio actual (después de editarlo) y su acceso
   const setBusiness = useCallback(async (b) => {

@@ -12,6 +12,23 @@ import { supabase } from './supabase.js';
 export { aiEnabled };
 const TZ = process.env.TZ_NEGOCIO || 'America/Argentina/Buenos_Aires';
 const MAX_STEPS = 10;
+// Cuántos productos de una búsqueda se le pasan al modelo: mandar el catálogo entero
+// (hasta 150) llenaba el contexto y hacía cada respuesta mucho más lenta.
+const MAX_SEARCH_RESULTS = 30;
+// Herramientas que sólo leen: si el modelo pide varias juntas se corren en paralelo
+const READ_ONLY_TOOLS = new Set([
+  'buscar_productos', 'ver_fotos_productos', 'mis_ventas_hoy', 'lista_reposicion', 'resumen_negocio',
+  'ultimos_movimientos', 'ver_existencias', 'pedidos_abiertos',
+]);
+// Texto que ve el usuario mientras el asistente trabaja
+const TOOL_STATUS = {
+  buscar_productos: 'Buscando productos…', ver_fotos_productos: 'Comparando fotos…', crear_producto: 'Creando el producto…',
+  actualizar_producto: 'Actualizando el producto…', registrar_venta: 'Registrando la venta…', mis_ventas_hoy: 'Revisando tus ventas…',
+  anular_ticket: 'Anulando el ticket…', registrar_compra: 'Registrando la compra…', lista_reposicion: 'Armando la lista de reposición…',
+  registrar_ajuste: 'Ajustando el stock…', registrar_caja: 'Registrando en caja…', resumen_negocio: 'Calculando el resumen…',
+  ultimos_movimientos: 'Revisando movimientos…', eliminar_movimiento: 'Deshaciendo el movimiento…', ver_existencias: 'Viendo existencias…',
+  transferir: 'Moviendo stock…', pedidos_abiertos: 'Revisando pedidos…', crear_pedido: 'Cargando el pedido…', despachar_pedido: 'Despachando el pedido…',
+};
 
 
 const n = (desc) => ({ type: 'number', description: desc });
@@ -235,7 +252,7 @@ const ROLE_TEXT = {
 function systemPrompt(business, access) {
   const hoy = new Date().toLocaleString('es-AR', { timeZone: TZ, dateStyle: 'full', timeStyle: 'short' });
   const mods = (access.modules || []).join(', ');
-  return `Sos el asistente de gestión de "${business.name}", un negocio que usa StockFácil. Moneda: ${business.currency}. Ahora: ${hoy}.
+  return `Sos el asistente de gestión de "${business.name}", un negocio que usa StockFácil. Moneda: ${business.currency}.
 Quien te escribe es ${ROLE_TEXT[access.role] || access.role}. Módulos activos: ${mods}.${access.readonly ? '\nIMPORTANTE: la tienda está desactivada por StockFácil' + (access.disabled_reason ? ' (' + access.disabled_reason + ')' : '') + '. Sólo podés consultar; si piden cargar o vender, explicá que tienen que contactar a StockFácil para reactivarla.' : ''}
 
 Tu trabajo: ejecutar lo que te piden con las herramientas disponibles y responder preguntas sobre el negocio. Nunca inventes datos: consultá con las herramientas. Si algo no está entre tus herramientas, decí que no tenés permiso o que ese módulo no está activo.
@@ -253,7 +270,9 @@ Fotos:
 - Si el usuario adjunta una foto, primero describí para vos qué es. Buscá candidatos con buscar_productos y, si tienen foto, compará con ver_fotos_productos.
 - Si identificás el producto con seguridad, decí cuál es y ejecutá la acción pedida. Si no pidió nada, decí qué producto es, su stock y precio, y ofrecé acciones.
 - Si no coincide con ninguno${can(access, 'productos') ? ', ofrecé darlo de alta: proponé nombre, categoría, color, material, descripción y atributos que se vean. Las medidas y el peso NO se adivinan. Para crear necesitás costo y precio: pedilos. Usá usar_foto_adjunta=true para guardar la foto' : ', decilo'}.
-- Si la foto es una etiqueta, factura o remito, leé los datos y usalos.`;
+- Si la foto es una etiqueta, factura o remito, leé los datos y usalos.
+
+Ahora: ${hoy}.`;
 }
 
 function toolResultText(obj) {
@@ -263,18 +282,19 @@ function toolResultText(obj) {
 const num = (v) => (v === undefined || v === null || v === '' ? undefined : Number(v));
 
 async function toLines(bid, items = []) {
-  const lines = [];
-  for (const it of items) {
+  return Promise.all(items.map(async (it) => {
     const line = {
       product_id: it.producto_id, quantity: Number(it.cantidad),
       unit_price: num(it.precio_unitario) ?? 0,
       lot: it.lote || null, serial: it.serie || null, expires_on: it.vencimiento || null,
     };
     if (it.ubicacion) line.location_id = (await findLocation(bid, it.ubicacion)).id;
-    lines.push(line);
-  }
-  return lines;
+    return line;
+  }));
 }
+
+/** Lee varios productos a la vez (en vez de uno por uno) */
+const getProducts = (bid, ids) => Promise.all(ids.map((id) => getProduct(bid, id)));
 
 async function runTool(name, input, ctx) {
   const { business, imageUrl, access, userId } = ctx;
@@ -288,10 +308,12 @@ async function runTool(name, input, ctx) {
 
   switch (name) {
     case 'buscar_productos': {
-      const list = await searchProducts(bid, { texto: input.texto, soloStockBajo: input.solo_stock_bajo });
+      const all = await searchProducts(bid, { texto: input.texto, soloStockBajo: input.solo_stock_bajo });
+      const list = all.slice(0, MAX_SEARCH_RESULTS);
       return {
         text: toolResultText({
-          total: list.length,
+          total: all.length,
+          aviso: all.length > list.length ? `Se muestran ${list.length} de ${all.length}. Si no está el que buscás, buscá con un texto más específico.` : undefined,
           productos: list.map((p) => ({
             id: p.id, nombre: p.name, sku: p.sku, categoria: p.category, marca: p.brand, codigo_barras: p.barcode,
             stock: Number(p.stock), unidad: p.unit !== 'u' ? p.unit : undefined, stock_minimo: Number(p.min_stock),
@@ -308,15 +330,21 @@ async function runTool(name, input, ctx) {
     case 'ver_fotos_productos': {
       const images = [];
       const lines = [];
-      for (const id of (input.producto_ids || []).slice(0, 4)) {
+      // Las fotos se descargan todas a la vez; el orden del resultado se mantiene
+      const loaded = await Promise.all((input.producto_ids || []).slice(0, 4).map(async (id) => {
         const p = await getProduct(bid, id).catch(() => null);
+        if (!p?.image_url) return { p };
+        try { return { p, url: await imageDataUrl(p.image_url) }; } catch { return { p, failed: true }; }
+      }));
+      for (const { p, url, failed } of loaded) {
         if (!p) continue;
-        if (!p.image_url) { lines.push(`${p.name} (id ${p.id}): sin foto`); continue; }
-        try {
+        if (!p.image_url) lines.push(`${p.name} (id ${p.id}): sin foto`);
+        else if (failed) lines.push(`${p.name} (id ${p.id}): no se pudo cargar la foto`);
+        else {
           images.push({ type: 'text', text: `Foto del producto "${p.name}" (id ${p.id}):` });
-          images.push({ type: 'image_url', image_url: { url: await imageDataUrl(p.image_url) } });
+          images.push({ type: 'image_url', image_url: { url } });
           lines.push(`${p.name} (id ${p.id}): foto adjunta abajo`);
-        } catch { lines.push(`${p.name} (id ${p.id}): no se pudo cargar la foto`); }
+        }
       }
       return { text: lines.join('\n') || 'Sin productos', images };
     }
@@ -335,16 +363,12 @@ async function runTool(name, input, ctx) {
       const lines = await toLines(bid, input.items);
       const d = await registerDocument(bid, 'ticket', lines, { party: input.cliente, payment: input.medio_de_pago, note: input.nota, ...docCtx });
       ctx.changed = true;
-      const detail = [];
-      for (const l of lines) {
-        const p = await getProduct(bid, l.product_id);
-        detail.push({ producto: p.name, stock_restante: Number(p.stock), stock_bajo: Number(p.stock) <= Number(p.min_stock) || undefined });
-      }
-      let ganancia;
-      if (costs) {
-        const { data: movs } = await supabase.from('movements').select('total, quantity, unit_cost').eq('document_id', d.document_id);
-        ganancia = (movs || []).reduce((t, m) => t + Number(m.total) - Number(m.quantity) * Number(m.unit_cost), 0);
-      }
+      const [prods, movs] = await Promise.all([
+        getProducts(bid, lines.map((l) => l.product_id)),
+        costs ? supabase.from('movements').select('total, quantity, unit_cost').eq('document_id', d.document_id).then((r) => r.data) : null,
+      ]);
+      const detail = prods.map((p) => ({ producto: p.name, stock_restante: Number(p.stock), stock_bajo: Number(p.stock) <= Number(p.min_stock) || undefined }));
+      const ganancia = costs ? (movs || []).reduce((t, m) => t + Number(m.total) - Number(m.quantity) * Number(m.unit_cost), 0) : undefined;
       return { text: toolResultText({ ok: true, ticket_id: d.document_id, ticket_numero: d.number, total: Number(d.total), ganancia, productos: detail }) };
     }
     case 'mis_ventas_hoy': {
@@ -361,19 +385,18 @@ async function runTool(name, input, ctx) {
       const type = hasModule(access, 'recepciones') ? 'recepcion' : 'compra';
       const d = await registerDocument(bid, type, lines, { party: input.proveedor, note: input.nota, ...docCtx });
       ctx.changed = true;
-      const detail = [];
-      for (const l of lines) {
-        const p = await getProduct(bid, l.product_id);
-        detail.push({ producto: p.name, stock_actual: Number(p.stock), costo_promedio: costs ? Number(p.unit_cost) : undefined });
-      }
+      const detail = (await getProducts(bid, lines.map((l) => l.product_id)))
+        .map((p) => ({ producto: p.name, stock_actual: Number(p.stock), costo_promedio: costs ? Number(p.unit_cost) : undefined }));
       return { text: toolResultText({ ok: true, numero: d.number, total_invertido: costs ? Number(d.total) : undefined, productos: detail }) };
     }
     case 'lista_reposicion': {
       return { text: toolResultText(await replenishment(bid, userId)) };
     }
     case 'registrar_ajuste': {
-      const p = await getProduct(bid, input.producto_id);
-      const loc = input.ubicacion ? await findLocation(bid, input.ubicacion) : null;
+      const [p, loc] = await Promise.all([
+        getProduct(bid, input.producto_id),
+        input.ubicacion ? findLocation(bid, input.ubicacion) : null,
+      ]);
       await insertMovement(bid, {
         type: 'ajuste', product_id: p.id, quantity: Number(input.cantidad), note: input.motivo || null,
         location_id: loc?.id || null, lot: input.lote || null, serial: input.serie || null, expires_on: input.vencimiento || null,
@@ -407,13 +430,15 @@ async function runTool(name, input, ctx) {
       return { text: toolResultText({ ok: true }) };
     }
     case 'ver_existencias': {
-      const p = await getProduct(bid, input.producto_id);
-      return { text: toolResultText({ producto: p.name, total: Number(p.stock), detalle: await stockDetail(bid, p.id) }) };
+      const [p, detalle] = await Promise.all([getProduct(bid, input.producto_id), stockDetail(bid, input.producto_id)]);
+      return { text: toolResultText({ producto: p.name, total: Number(p.stock), detalle }) };
     }
     case 'transferir': {
-      const p = await getProduct(bid, input.producto_id);
-      const from = input.desde ? await findLocation(bid, input.desde) : null;
-      const to = await findLocation(bid, input.hacia);
+      const [p, from, to] = await Promise.all([
+        getProduct(bid, input.producto_id),
+        input.desde ? findLocation(bid, input.desde) : null,
+        findLocation(bid, input.hacia),
+      ]);
       await insertMovement(bid, {
         type: 'transferencia', product_id: p.id, quantity: Number(input.cantidad),
         location_id: from?.id || null, to_location_id: to.id, lot: input.lote || null,
@@ -457,7 +482,12 @@ async function runTool(name, input, ctx) {
  * @param message texto del usuario
  * @param imageUrl URL pública de una foto adjunta (opcional)
  */
-export async function runAgent({ business, access, userId, chatId, message, imageUrl, source = 'asistente' }) {
+export async function runAgent({ business, access, userId, chatId, message, imageUrl, source = 'asistente', onStatus }) {
+  // Historial y foto se piden ya, en paralelo con el control del tope (antes iban uno detrás del otro)
+  const where = { businessId: business.id, userId, chatId };
+  const historyP = loadHistory(where);
+  const imageP = imageUrl ? imageDataUrl(imageUrl).then((url) => ({ url }), (error) => ({ error })) : null;
+  const status = (t) => { try { onStatus?.(t); } catch { /* el aviso de progreso nunca corta la respuesta */ } };
   if (!aiEnabled()) {
     return { reply: 'El asistente todavía no está activado: falta configurar GEMINI_API_KEY en el servidor (aistudio.google.com).', changed: false };
   }
@@ -472,12 +502,12 @@ export async function runAgent({ business, access, userId, chatId, message, imag
   }
   const tools = toolsFor(access);
   const ctx = { business, imageUrl, source, userId, access, changed: false, actions: [], allowed: new Set(tools.map((t) => t.name)) };
-  const where = { businessId: business.id, userId, chatId };
-  const history = await loadHistory(where);
+  const [history, image] = await Promise.all([historyP, imageP]);
+  if (image?.error) throw image.error;
 
   const text = message?.trim() || (imageUrl ? '¿Qué producto es este?' : 'Hola');
   const userContent = imageUrl
-    ? [{ type: 'image_url', image_url: { url: await imageDataUrl(imageUrl) } }, { type: 'text', text }]
+    ? [{ type: 'image_url', image_url: { url: image.url } }, { type: 'text', text }]
     : text;
 
   const messages = [{ role: 'system', content: systemPrompt(business, access) }];
@@ -496,19 +526,22 @@ export async function runAgent({ business, access, userId, chatId, message, imag
   }
   messages.push(...turns);
 
+  // El historial se guarda sin hacer esperar la respuesta (saveHistory ya registra sus errores)
   const finish = async (out) => {
-    await saveHistory(where, [
+    saveHistory(where, [
       { role: 'user', content: message?.trim() || (imageUrl ? '[foto]' : ''), image_url: imageUrl },
       { role: 'assistant', content: out.reply },
-    ]);
+    ]).catch((e) => console.warn('[historial]', e.message));
     return out;
   };
 
   let needsVision = Boolean(imageUrl);
   let provider; // mantenemos el mismo proveedor durante toda la conversación de herramientas
+  const openAITools = toOpenAI(tools);
+  status('Pensando…');
   for (let step = 0; step < MAX_STEPS; step++) {
     const { message: msg, provider: used } = await chat({
-      messages, tools: toOpenAI(tools), tool_choice: 'auto', temperature: 0.2, max_tokens: 1500,
+      messages, tools: openAITools, tool_choice: 'auto', temperature: 0.2, max_tokens: 1500,
     }, { needsVision, preferred: provider });
     provider = used;
 
@@ -523,21 +556,32 @@ export async function runAgent({ business, access, userId, chatId, message, imag
       return finish({ reply: reply || 'Listo.', changed: ctx.changed, actions: ctx.actions, provider });
     }
 
-    const extraImages = [];
-    for (const call of calls) {
-      let out;
+    status(TOOL_STATUS[calls[0].function?.name] || 'Trabajando…');
+    const exec = async (call) => {
       try {
         let input = {};
         try { input = JSON.parse(call.function?.arguments || '{}') || {}; } catch { throw new UserError('Argumentos inválidos'); }
-        out = await runTool(call.function.name, input, ctx);
+        const out = await runTool(call.function.name, input, ctx);
         ctx.actions.push(call.function.name);
+        return out;
       } catch (e) {
         if (!(e instanceof UserError)) console.error('[agente]', call.function?.name, e);
-        out = { text: `Error: ${e.message}` };
+        return { text: `Error: ${e.message}` };
       }
+    };
+    // Si todas sólo leen datos se corren a la vez; si alguna cambia stock, en orden como antes
+    const parallel = calls.length > 1 && calls.every((c) => READ_ONLY_TOOLS.has(c.function?.name));
+    const outs = [];
+    if (parallel) outs.push(...await Promise.all(calls.map(exec)));
+    else for (const call of calls) outs.push(await exec(call));
+
+    const extraImages = [];
+    calls.forEach((call, i) => {
+      const out = outs[i];
       messages.push({ role: 'tool', tool_call_id: call.id, name: call.function?.name, content: out.text || 'ok' });
       if (out.images?.length) extraImages.push(...out.images);
-    }
+    });
+    status('Preparando la respuesta…');
     if (extraImages.length) {
       messages.push({ role: 'user', content: [{ type: 'text', text: 'Fotos de los productos pedidos para comparar:' }, ...extraImages] });
       needsVision = true;

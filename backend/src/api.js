@@ -20,18 +20,37 @@ api.use((req, res, next) => {
 });
 api.use(express.json({ limit: '12mb' }));
 
+// Sesiones ya validadas: evita preguntarle a Supabase Auth en cada mensaje (30 s como máximo)
+const SESSION_TTL_MS = 30_000;
+const sessions = new Map();
+async function userFromToken(token) {
+  const now = Date.now();
+  const hit = sessions.get(token);
+  if (hit && hit.until > now) return hit.user;
+  const { data, error } = await supabase.auth.getUser(token);
+  if (error || !data?.user) return null;
+  if (sessions.size > 500) for (const [k, v] of sessions) if (v.until <= now) sessions.delete(k);
+  sessions.set(token, { user: data.user, until: now + SESSION_TTL_MS });
+  return data.user;
+}
+
 /** Valida el JWT de Supabase y carga el negocio elegido (header X-Business-Id) y el rol del usuario */
 async function auth(req, res, next) {
   const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
   if (!token) return res.status(401).json({ error: 'Falta iniciar sesión' });
-  const { data, error } = await supabase.auth.getUser(token);
-  if (error || !data?.user) return res.status(401).json({ error: 'Sesión vencida, volvé a ingresar' });
+  const user = await userFromToken(token);
+  if (!user) return res.status(401).json({ error: 'Sesión vencida, volvé a ingresar' });
   try {
-    const business = await resolveBusiness(data.user.id, req.headers['x-business-id']);
+    const wanted = req.headers['x-business-id'];
+    // Con el negocio indicado, el acceso se lee a la vez que la lista de negocios
+    const [business, guess] = await Promise.all([
+      resolveBusiness(user.id, wanted),
+      wanted ? getAccess(wanted, user.id).catch(() => null) : null,
+    ]);
     if (!business) return res.status(404).json({ error: 'Creá tu negocio primero' });
-    const access = await getAccess(business.id, data.user.id);
+    const access = business.id === wanted && guess ? guess : await getAccess(business.id, user.id);
     if (!access) return res.status(403).json({ error: 'No tenés acceso a este negocio' });
-    req.user = data.user;
+    req.user = user;
     req.business = business;
     req.access = access;
     return next();
@@ -51,24 +70,40 @@ api.use('/billing', auth, billing);
 api.post('/baja', bajaHandler);
 
 // ---------- Asistente ----------
+const chatError = (e) => (e?.status === 401 || e?.status === 403 ? 'La clave de la IA es inválida (revisá GEMINI_API_KEY en Render).'
+  : e?.status === 429 ? 'La IA está saturada en este momento. Probá de nuevo en un minuto.'
+    : 'Error del asistente: ' + (e.message || 'desconocido'));
+
+// Con { stream: true } responde NDJSON: líneas {"status": "Buscando productos…"} mientras trabaja
+// y al final {"done": {...}} o {"error": "..."}. Sin stream responde el JSON de siempre.
 api.post('/chat', auth, async (req, res) => {
-  const { message = '', image_url: imageUrl } = req.body || {};
+  const { message = '', image_url: imageUrl, stream = false } = req.body || {};
   if (!message.trim() && !imageUrl) return res.status(400).json({ error: 'Mensaje vacío' });
   // Sólo se aceptan fotos subidas al Storage del propio negocio
   if (imageUrl && !imageUrl.includes(`/product-images/${req.business.id}/`)) {
     return res.status(400).json({ error: 'Foto no válida' });
   }
+  const args = { business: req.business, access: req.access, userId: req.user.id, message, imageUrl, source: 'asistente' };
+  if (stream) {
+    res.status(200);
+    res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders?.();
+    const send = (obj) => { if (!res.writableEnded) res.write(JSON.stringify(obj) + '\n'); };
+    try {
+      send({ done: await runAgent({ ...args, onStatus: (status) => send({ status }) }) });
+    } catch (e) {
+      console.error('[chat]', e);
+      send({ error: chatError(e) });
+    }
+    return res.end();
+  }
   try {
-    const out = await runAgent({
-      business: req.business, access: req.access, userId: req.user.id, message, imageUrl, source: 'asistente',
-    });
-    return res.json(out);
+    return res.json(await runAgent(args));
   } catch (e) {
     console.error('[chat]', e);
-    const msg = e?.status === 401 || e?.status === 403 ? 'La clave de la IA es inválida (revisá GEMINI_API_KEY en Render).'
-      : e?.status === 429 ? 'La IA está saturada en este momento. Probá de nuevo en un minuto.'
-        : 'Error del asistente: ' + (e.message || 'desconocido');
-    return res.status(500).json({ error: msg });
+    return res.status(500).json({ error: chatError(e) });
   }
 });
 

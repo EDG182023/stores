@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useBusiness } from '../lib/BusinessContext.jsx';
-import { apiDelete, apiGet, apiPost, notifyDataChanged } from '../lib/api.js';
+import { apiDelete, apiGet, apiPost, apiPostStream, notifyDataChanged, wakeServer } from '../lib/api.js';
 
 const blobToBase64 = (blob) => new Promise((resolve, reject) => {
   const r = new FileReader();
@@ -41,6 +41,7 @@ export default function Assistant({ open, onClose }) {
   const [input, setInput] = useState('');
   const [photo, setPhoto] = useState(null); // { url, preview }
   const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState(''); // qué está haciendo el asistente ("Buscando productos…")
   const [uploading, setUploading] = useState(false);
   const [listening, setListening] = useState(false);
   const [error, setError] = useState('');
@@ -58,6 +59,8 @@ export default function Assistant({ open, onClose }) {
   }, [open, business.id, loadedFor]);
   useEffect(() => { listRef.current?.scrollTo({ top: 1e9, behavior: 'smooth' }); }, [messages, busy, open]);
   useEffect(() => { if (open) setTimeout(() => inputRef.current?.focus(), 50); }, [open]);
+  // Al abrir el chat despertamos el servidor mientras el usuario escribe (evita la espera del primer mensaje)
+  useEffect(() => { if (open) wakeServer(); }, [open]);
 
   async function send(textArg) {
     const text = (textArg ?? input).trim();
@@ -69,8 +72,9 @@ export default function Assistant({ open, onClose }) {
     const imageUrl = photo?.url;
     setPhoto(null);
     setBusy(true);
+    setStatus('');
     try {
-      const out = await apiPost('/api/chat', { message: text, image_url: imageUrl });
+      const out = await apiPostStream('/api/chat', { message: text, image_url: imageUrl }, setStatus);
       setMessages((m) => [...m, { role: 'assistant', content: out.reply }]);
       if (out.changed) notifyDataChanged();
     } catch (e) {
@@ -78,6 +82,7 @@ export default function Assistant({ open, onClose }) {
       setMessages((m) => [...m, { role: 'assistant', content: `⚠️ ${e.message}`, error: true }]);
     } finally {
       setBusy(false);
+      setStatus('');
     }
   }
 
@@ -205,7 +210,12 @@ export default function Assistant({ open, onClose }) {
             {m.content && <Rich text={m.content} />}
           </div>
         ))}
-        {busy && <div className="bubble bot typing"><span /><span /><span /></div>}
+        {busy && (
+          <div className="bubble bot typing">
+            <span /><span /><span />
+            {status && <em className="muted small" style={{ marginLeft: 6, alignSelf: 'center' }}>{status}</em>}
+          </div>
+        )}
       </div>
 
       {error && <div className="assistant-error">{error}</div>}

@@ -14,6 +14,9 @@ const PROVIDERS = {
     key: () => process.env.GEMINI_API_KEY,
     model: 'gemini-3.5-flash-lite',
     vision: true,
+    // Los Gemini 3 "piensan" en nivel alto por defecto: para un asistente de stock alcanza con
+    // "low" y responde bastante más rápido. Se cambia con AI_REASONING_EFFORT (vacío = no mandar).
+    reasoning: true,
   },
   groq: {
     base: 'https://api.groq.com/openai/v1',
@@ -54,13 +57,32 @@ export class AIError extends Error {
   constructor(msg, status) { super(msg); this.status = status; }
 }
 
+/** Nivel de razonamiento a pedir (sólo a proveedores que lo soportan). Vacío/"off" = no se manda. */
+export function reasoningEffort(p) {
+  if (!p.reasoning) return undefined;
+  const v = process.env.AI_REASONING_EFFORT;
+  if (v === undefined) return 'low';
+  return ['', 'off', 'default', 'none'].includes(v.trim().toLowerCase()) ? undefined : v.trim();
+}
+
+// Si el modelo rechaza reasoning_effort lo recordamos para no volver a mandarlo
+const noReasoning = new Set();
+
 async function callProvider(p, body) {
-  const res = await fetch(`${p.base}/chat/completions`, {
+  const effort = noReasoning.has(`${p.name}:${p.model}`) ? undefined : reasoningEffort(p);
+  const send = (extra) => fetch(`${p.base}/chat/completions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${p.name === 'openrouter' ? process.env.OPENROUTER_API_KEY : p.key()}` },
-    body: JSON.stringify({ ...body, model: p.model }),
+    body: JSON.stringify({ ...body, ...extra, model: p.model }),
   });
-  const json = await res.json().catch(() => ({}));
+  let res = await send(effort ? { reasoning_effort: effort } : {});
+  let json = await res.json().catch(() => ({}));
+  if (!res.ok && effort && res.status === 400 && /reason|think/i.test(JSON.stringify(json))) {
+    console.warn(`[ia] ${p.name}:${p.model} no acepta reasoning_effort=${effort}, sigo sin él`);
+    noReasoning.add(`${p.name}:${p.model}`);
+    res = await send({});
+    json = await res.json().catch(() => ({}));
+  }
   if (!res.ok) {
     const msg = json?.error?.message || json?.[0]?.error?.message || `HTTP ${res.status}`;
     throw new AIError(`${p.name}: ${msg}`, res.status);
