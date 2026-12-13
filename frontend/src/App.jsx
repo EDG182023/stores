@@ -65,26 +65,45 @@ export function screens({ can, hasModule, hasDepot, isOperario, isPlatformAdmin,
   if (hasDepot && can('deposito')) add({ path: '/tareas', label: isOperario ? 'Mis tareas' : 'Tablero', icon: isOperario ? '✅' : '🗂️', element: <Tasks /> });
   if (isPlatformAdmin) add({ path: '/admin', label: 'Administración', icon: '🛡️', element: <Admin /> });
 
-  if (can('vender')) add({ group: 'vender', path: '/vender', label: 'Vender', icon: '🛒', element: <Sell /> });
-  if (hasModule('pedidos') && can('pedidos')) add({ group: 'vender', path: '/pedidos', label: 'Pedidos', icon: '📋', element: <Orders /> });
+  // Módulos grandes con submódulos (ver GROUPS en lib/format.js). Cada pantalla sigue
+  // apareciendo sólo si el rubro tiene el módulo prendido y el rol tiene el permiso.
+  const ubic = hasModule('ubicaciones');
+  const depoAdmin = ubic && can('configurar_deposito');
+  const mover = ubic && (can('configurar_deposito') || (can('deposito') && can('tarea_mover')));
 
-  // El operario busca desde Existencias o sus tareas: Productos queda accesible pero fuera del menú
-  add({ group: 'stock', path: '/productos', label: 'Productos', icon: '📦', element: <Products />, hidden: isOperario });
+  // ── Ventas: mostrador ──────────────────────────────────────────────
+  if (can('vender')) add({ group: 'ventas', path: '/vender', label: 'Vender', icon: '🛒', element: <Sell /> });
+
+  // ── Recepción: lo que llega al negocio ─────────────────────────────
   if (can('reponer') && hasModule('reposicion') && (!isOperario || can('tarea_recibir'))) {
-    if (reception) add({ group: 'deposito', path: '/recepcion', label: 'Recepción', icon: '📥', element: <Replenish /> });
-    else add({ group: 'stock', path: '/compras', label: 'Compras', icon: '🚚', element: <Replenish /> });
+    if (reception) add({ group: 'recepcion', path: '/recepcion', label: 'Recibir mercadería', icon: '📥', element: <Replenish /> });
+    else add({ group: 'recepcion', path: '/compras', label: 'Compras', icon: '🚚', element: <Replenish /> });
   }
-  if (can('ver_costos')) add({ group: 'stock', path: '/movimientos', label: 'Movimientos', icon: '🧾', element: <Movements /> });
 
-  if (hasModule('pedidos') && can('deposito') && can('tarea_preparar')) add({ group: 'deposito', path: '/picking', label: 'Picking', icon: '🧭', element: <Picking /> });
-  if (hasModule('ubicaciones') || hasModule('lotes') || hasModule('series')) add({ group: 'deposito', path: '/existencias', label: 'Existencias', icon: '🏬', element: <Stock /> });
-  if (hasModule('ubicaciones') && (can('configurar_deposito') || (can('deposito') && can('tarea_mover')))) add({ group: 'deposito', path: '/posiciones', label: 'Posiciones', icon: '🏷️', element: <Positions /> });
+  // ── Preparación: pedido → picking → despacho ───────────────────────
+  if (hasModule('pedidos') && can('pedidos')) add({ group: 'preparacion', path: '/pedidos', label: 'Pedidos', icon: '📋', element: <Orders /> });
+  if (hasModule('pedidos') && can('deposito') && can('tarea_preparar')) add({ group: 'preparacion', path: '/picking', label: 'Picking', icon: '🧭', element: <Picking /> });
+
+  // ── Depósito: guardar, mover, contar y el mapa de posiciones ───────
+  if (mover) add({ group: 'deposito', path: '/mover', label: 'Guardar y mover', icon: '📷', element: <Positions view="mover" /> });
   if (hasModule('auditoria') && (can('ajustar') || (can('deposito') && can('tarea_contar')))) add({ group: 'deposito', path: '/conteos', label: 'Conteos', icon: '🔢', element: <Counts /> });
+  if (depoAdmin) add({ group: 'deposito', path: '/posiciones', label: 'Posiciones', icon: '🏷️', element: <Positions view="posiciones" /> });
+  // Link viejo: el operario que tenía /posiciones guardado cae en Guardar y mover
+  else if (mover) add({ path: '/posiciones', label: 'Posiciones', icon: '🏷️', element: <Navigate to="/mover" replace />, hidden: true });
+  if (depoAdmin) add({ group: 'deposito', path: '/reglas', label: 'Reglas del depósito', icon: '⚙️', element: <Positions view="reglas" /> });
 
-  if (hasModule('auditoria') && can('ver_costos')) add({ group: 'negocio', path: '/auditoria', label: 'Auditoría', icon: '🕵️', element: <Audit /> });
+  // ── Consultas: qué hay y qué pasó (sólo lectura) ────────────────────
+  if (ubic || hasModule('lotes') || hasModule('series')) add({ group: 'consultas', path: '/existencias', label: 'Existencias', icon: '🏬', element: <Stock /> });
+  if (can('ver_costos')) add({ group: 'consultas', path: '/movimientos', label: 'Movimientos', icon: '🧾', element: <Movements /> });
+  if (hasModule('auditoria') && can('ver_costos')) add({ group: 'consultas', path: '/auditoria', label: 'Auditoría', icon: '🕵️', element: <Audit /> });
+
+  // ── Administración: datos maestros y configuración ─────────────────
+  // El operario busca desde Existencias o sus tareas: Productos queda accesible pero fuera del menú
+  add({ group: 'admin', path: '/productos', label: 'Productos', icon: '📦', element: <Products />, hidden: isOperario });
+  // Todos entran a /configuracion (Mi cuenta, Telegram); en el menú sólo quien configura algo
+  add({ group: 'admin', path: '/configuracion', label: 'Configuración', icon: '🛠️', element: <Settings />, settings: true, hidden: !(can('configurar') || can('usuarios')) });
   if (hasModule('notificaciones')) add({ path: '/avisos', label: 'Avisos', icon: '🔔', element: <Notifications />, hidden: true });
   if (can('configurar')) add({ path: '/plan', label: 'Plan', icon: '💳', element: <Plan />, hidden: true });
-  add({ group: 'negocio', path: '/configuracion', label: 'Ajustes', icon: '⚙️', element: <Settings />, settings: true });
 
   // Pantalla de inicio de cada rol
   const homeFor = isPlatformAdmin ? '/admin'

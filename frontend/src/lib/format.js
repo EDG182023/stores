@@ -53,9 +53,13 @@ export const PAYMENTS = [
 
 export const ROLES = { dueno: 'Dueño', encargado: 'Encargado', vendedor: 'Vendedor', deposito: 'Operario' };
 
-/** Grupos del menú, en orden. Las pantallas sin grupo van arriba de todo. */
+/** Módulos grandes del menú, cada uno con sus submódulos, siguiendo el recorrido de la
+ *  mercadería como en un WMS: se vende o se pide → entra → se prepara → se guarda y controla.
+ *  Después las consultas (sólo lectura) y la administración (maestros y configuración).
+ *  Las pantallas sin grupo (Inicio, Tablero, Mis tareas) van arriba de todo. */
 export const GROUPS = [
-  ['vender', 'Vender'], ['stock', 'Stock'], ['deposito', 'Depósito'], ['negocio', 'Negocio'],
+  ['ventas', 'Ventas', '🛒'], ['recepcion', 'Recepción', '📥'], ['preparacion', 'Preparación', '🧭'],
+  ['deposito', 'Depósito', '🏬'], ['consultas', 'Consultas', '🔎'], ['admin', 'Administración', '🛠️'],
 ];
 
 /** Tareas que el dueño le puede tildar a un operario */

@@ -6,7 +6,7 @@ import { CURRENCIES, ROLES, TASKS, dateTime, money, dateOnly } from '../lib/form
 import { API_URL, rpc } from '../lib/api.js';
 import Modal from '../components/Modal.jsx';
 import { NewBusinessForm } from './Onboarding.jsx';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 
 const BOT = import.meta.env.VITE_TELEGRAM_BOT_USERNAME;
 
@@ -26,6 +26,18 @@ export default function Settings() {
   const [links, setLinks] = useState([]);
   const [error, setError] = useState('');
   const [newBiz, setNewBiz] = useState(false);
+  // Secciones: antes todo iba en una sola página larga; ahora cada tema tiene la suya
+  const sections = [
+    ['negocio', '🏪 Negocio'],
+    owner && ['modulos', '🧩 Rubro y módulos'],
+    can('usuarios') && ['usuarios', '👥 Usuarios y roles'],
+    owner && ['integraciones', '🔌 Integraciones'],
+    ['cuenta', '📱 Mi cuenta y Telegram'],
+  ].filter(Boolean);
+  const [params, setParams] = useSearchParams();
+  const asked = params.get('seccion');
+  const sec = sections.some(([k]) => k === asked) ? asked : (owner ? 'negocio' : 'cuenta');
+  const go = (k) => setParams(k === sections[0][0] ? {} : { seccion: k }, { replace: true });
 
   useEffect(() => { setName(business.name); setCurrency(business.currency); setCode(null); }, [business]);
 
@@ -75,7 +87,12 @@ export default function Settings() {
         <button className="btn ghost small" onClick={() => supabase.auth.signOut()}>Cerrar sesión</button>
       </header>
 
-      <div className="grid-2">
+      <div className="toolbar">
+        <div className="segmented">{sections.map(([k, l]) => <button key={k} className={sec === k ? 'on' : ''} onClick={() => go(k)}>{l}</button>)}</div>
+      </div>
+
+      {sec === 'negocio' && (
+          <div className="grid-2">
         <div className="card">
           <h3>🏪 Negocio</h3>
           {owner ? (
@@ -104,7 +121,14 @@ export default function Settings() {
           </ul>
           <button className="btn ghost small" onClick={() => setNewBiz(true)}>+ Crear otro negocio</button>
         </div>
-
+            {role === 'dueno' && <SubscriptionCard business={business} />}
+          </div>
+      )}
+      {sec === 'modulos' && <ModulesCard />}
+      {sec === 'usuarios' && <UsersCard />}
+      {sec === 'integraciones' && <IntegrationCard business={business} />}
+      {sec === 'cuenta' && (
+        <div className="grid-2">
         <div className="card">
           <h3>📱 Vincular Telegram</h3>
           <p className="muted">Usá el bot con tu usuario: cada persona vincula su propio chat y el bot respeta su rol.</p>
@@ -137,13 +161,6 @@ export default function Settings() {
             </ul>
           )}
         </div>
-      </div>
-
-      {role === 'dueno' && <SubscriptionCard business={business} />}
-      {owner && <ModulesCard />}
-      {can('usuarios') && <UsersCard />}
-      {owner && <IntegrationCard business={business} />}
-
       <div className="card">
         <h3>💬 Comandos del bot</h3>
         <div className="cmd-grid">
@@ -158,6 +175,8 @@ export default function Settings() {
           <div><code>/deshacer</code><span>{can('deshacer') ? 'Borra tu último movimiento' : 'Anula tu última venta de hoy'}</span></div>
         </div>
       </div>
+        </div>
+      )}
 
       {newBiz && (
         <Modal wide title="Nuevo negocio" onClose={() => setNewBiz(false)}>

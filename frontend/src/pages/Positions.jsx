@@ -8,12 +8,19 @@ import Scanner from '../components/Scanner.jsx';
 import Barcode from '../components/Barcode.jsx';
 import { onDataChanged, rpc } from '../lib/api.js';
 
-/** Posiciones del depósito: alta (de a una o en serie), rótulos con código de barras,
- *  escaneo para ver/guardar/mover mercadería y reglas de picking y de ubicación. */
-export default function Positions() {
-  const { business, can } = useBusiness();
-  const admin = can('configurar_deposito');
-  const [tab, setTab] = useState(admin ? 'posiciones' : 'escanear');
+/** Depósito, en tres pantallas que en un WMS viven en lugares distintos del menú:
+ *  - 'posiciones' (Maestros): alta de a una o en serie y rótulos con código de barras.
+ *  - 'mover' (Inventario): escanear una posición para ver, guardar o mover mercadería.
+ *  - 'reglas' (Configuración): reglas de picking y de ubicación en la recepción. */
+const VIEWS = {
+  posiciones: ['Posiciones', 'El mapa del depósito: creá posiciones (de a una o en serie) e imprimí sus rótulos.'],
+  mover: ['Guardar y mover', 'Escaneá una posición para ver qué hay, guardar mercadería o moverla a otra.'],
+  reglas: ['Reglas del depósito', 'Cómo se elige de dónde sacar en el picking y dónde guardar lo que se recibe.'],
+};
+
+export default function Positions({ view = 'posiciones' }) {
+  const { business } = useBusiness();
+  const tab = VIEWS[view] ? view : 'posiciones';
   const [locations, setLocations] = useState([]);
   const [usage, setUsage] = useState({});
 
@@ -33,20 +40,17 @@ export default function Positions() {
   useEffect(() => { load(); }, [load]);
   useEffect(() => onDataChanged(load), [load]);
 
-  const tabs = [admin && ['posiciones', '🏷️ Posiciones'], ['escanear', '📷 Escanear'], admin && ['reglas', '⚙️ Reglas']].filter(Boolean);
+  const [title, hint] = VIEWS[tab];
   return (
     <div className="page">
       <header className="page-head">
         <div>
-          <h1>Posiciones</h1>
-          <p className="muted">Dónde se guarda cada cosa: creá posiciones, imprimí sus rótulos y escaneálas para guardar o sacar mercadería.</p>
+          <h1>{title}</h1>
+          <p className="muted">{hint}</p>
         </div>
       </header>
-      <div className="toolbar">
-        <div className="segmented">{tabs.map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</div>
-      </div>
       {tab === 'posiciones' && <PositionsList business={business} locations={locations} usage={usage} reload={load} />}
-      {tab === 'escanear' && <ScanPanel business={business} locations={locations} reload={load} />}
+      {tab === 'mover' && <ScanPanel business={business} locations={locations} reload={load} />}
       {tab === 'reglas' && <Rules business={business} locations={locations} />}
     </div>
   );
