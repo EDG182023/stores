@@ -325,7 +325,7 @@ export function createBot(token) {
       (desc ? `\n${esc(desc)}` : ''));
   };
   const cashGuard = (type) => async (ctx, b, args) => {
-    if (!hasModule(ctx.state.access, 'caja')) return ctx.reply('El módulo de caja está apagado. Prendelo en Ajustes → Módulos.');
+    if (!hasModule(ctx.state.access, 'caja')) return ctx.reply('El módulo de caja está apagado. Prendelo en Administración → Configuración → Rubro y módulos.');
     return cash(type)(ctx, b, args);
   };
   cmd('gasto', cashGuard('gasto'), 'caja');

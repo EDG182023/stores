@@ -350,11 +350,18 @@ button.nav-item { background: none; border: 0; font: inherit; cursor: pointer; t
 .card.delivery { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px 16px; padding: 12px 14px; }
 .card.delivery a { color: inherit; text-decoration: underline; }
 
-/* Menú agrupado por trabajo */
-.nav-group { display: flex; flex-direction: column; gap: 2px; margin-top: 8px; }
-.nav-group-title { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding: 4px 10px 2px; }
+/* Menú: módulos grandes (Ventas, Recepción, Preparación, Depósito, Consultas, Administración) con submódulos */
+.nav-group { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; }
+.nav-group-title { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: transparent; cursor: pointer; font: inherit;
+  font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); padding: 6px 10px; border-radius: 8px; text-align: left; }
+.nav-group-title:hover { background: var(--panel-2); color: var(--text); }
+.nav-group.here > .nav-group-title { color: var(--text); cursor: default; }
+.nav-group-title .nav-label { flex: 1; }
+.nav-group-title .chev { font-size: 11px; opacity: .7; }
+.nav-sub { display: flex; flex-direction: column; gap: 2px; padding-left: 10px; margin-left: 10px; border-left: 1px solid var(--line); }
+.nav-group:not(.open) > .nav-sub { display: none; }
 @media (max-width: 780px) {
-  .nav-group { display: contents; }
+  .nav-group, .nav-sub { display: contents !important; }
   .nav-group-title { display: none; }
 }
 

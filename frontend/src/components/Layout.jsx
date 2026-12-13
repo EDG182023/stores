@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, NavLink, Outlet } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { supabase } from '../lib/supabase.js';
 import { useBusiness } from '../lib/BusinessContext.jsx';
 import { GROUPS, ROLES } from '../lib/format.js';
@@ -46,9 +46,20 @@ export default function Layout({ screens }) {
   );
   // Arriba lo de cada rol (Inicio, Tareas, Administración); después los grupos.
   // Los títulos de grupo sólo se muestran si hay más de un grupo con pantallas.
+  // Cada grupo es un módulo grande que se abre y se cierra; el que tiene la pantalla
+  // actual queda siempre abierto. Lo que el usuario cerró se recuerda en este equipo.
   const top = nav.filter((n) => !n.group);
-  const groups = GROUPS.map(([k, l]) => [k, l, nav.filter((n) => n.group === k)]).filter(([, , items]) => items.length);
+  const groups = GROUPS.map(([k, l, ic]) => [k, l, ic, nav.filter((n) => n.group === k)]).filter(([, , , items]) => items.length);
   const titled = groups.length > 1;
+  const { pathname } = useLocation();
+  const [closed, setClosed] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('stockfacil:menu-cerrado')) || []; } catch { return []; }
+  });
+  const toggleGroup = (k) => setClosed((c) => {
+    const next = c.includes(k) ? c.filter((x) => x !== k) : [...c, k];
+    try { localStorage.setItem('stockfacil:menu-cerrado', JSON.stringify(next)); } catch { /* sin almacenamiento */ }
+    return next;
+  });
 
   return (
     <div className={`app${chatOpen ? ' chat-open' : ''}`}>
@@ -72,16 +83,24 @@ export default function Layout({ screens }) {
               <span className="nav-icon">✨</span><span className="nav-label">Asistente</span>
             </button>
           )}
-          {groups.map(([k, l, items]) => (
-            <div key={k} className="nav-group" role="group" aria-label={l}>
-              {titled && <div className="nav-group-title">{l}</div>}
-              {items.map(item)}
-            </div>
-          ))}
+          {groups.map(([k, l, ic, items]) => {
+            const here = items.some((n) => pathname.startsWith(n.path));
+            const open = !titled || here || !closed.includes(k);
+            return (
+              <div key={k} className={`nav-group${open ? ' open' : ''}${here ? ' here' : ''}`} role="group" aria-label={l}>
+                {titled && (
+                  <button type="button" className="nav-group-title" aria-expanded={open} onClick={() => !here && toggleGroup(k)}>
+                    <span className="nav-icon">{ic}</span><span className="nav-label">{l}</span><span className="chev">{open ? '▾' : '▸'}</span>
+                  </button>
+                )}
+                <div className="nav-sub">{items.map(item)}</div>
+              </div>
+            );
+          })}
         </nav>
         <div className="sidebar-foot">
           <div className="muted small ellipsis">{session.user.email}</div>
-          <Link className="btn ghost small" to="/configuracion">Mi cuenta</Link>
+          <Link className="btn ghost small" to="/configuracion?seccion=cuenta">Mi cuenta</Link>
           {can('configurar') && <Link className="btn ghost small" to="/plan">Plan y facturación</Link>}
           <button className="btn ghost small" onClick={() => supabase.auth.signOut()}>Cerrar sesión</button>
           <div className="legal-links small">

@@ -462,13 +462,13 @@ export async function runAgent({ business, access, userId, chatId, message, imag
     return { reply: 'El asistente todavía no está activado: falta configurar GEMINI_API_KEY en el servidor (aistudio.google.com).', changed: false };
   }
   if (!hasModule(access, 'asistente')) {
-    return { reply: 'El asistente está apagado para este negocio. El dueño lo puede prender en Ajustes → Módulos.', changed: false };
+    return { reply: 'El asistente está apagado para este negocio. El dueño lo puede prender en Administración → Configuración → Rubro y módulos.', changed: false };
   }
   // Tope mensual de mensajes según el plan (null = sin tope)
   const { data: quota, error: quotaErr } = await supabase.rpc('ai_consume', { p_business: business.id });
   if (quotaErr) console.warn('[ia] tope:', quotaErr.message);
   else if (quota && quota.allowed === false) {
-    return { reply: `Llegaste a los ${quota.limit} mensajes del asistente de este mes que incluye tu plan. El dueño puede pasar al plan Comercio en Ajustes → Plan para usarlo sin tope.`, changed: false };
+    return { reply: `Llegaste a los ${quota.limit} mensajes del asistente de este mes que incluye tu plan. El dueño puede pasar al plan Comercio en Plan y facturación para usarlo sin tope.`, changed: false };
   }
   const tools = toolsFor(access);
   const ctx = { business, imageUrl, source, userId, access, changed: false, actions: [], allowed: new Set(tools.map((t) => t.name)) };

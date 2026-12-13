@@ -79,7 +79,7 @@ export default function Tasks() {
           </Link>
         )}
         {move && (
-          <Link className="task-btn" to="/posiciones">
+          <Link className="task-btn" to="/mover">
             <span className="t-icon">↔️</span><span className="t-label">Mover</span>
             <span className="t-count">Escaneá la posición y mové mercadería</span>
           </Link>
@@ -93,7 +93,7 @@ export default function Tasks() {
       </div>
 
       {!pick && !receive && !count && !move && (
-        <p className="muted" style={{ marginTop: 12 }}>No tenés tareas asignadas todavía. Pedile al dueño que te las habilite en Ajustes → Usuarios.</p>
+        <p className="muted" style={{ marginTop: 12 }}>No tenés tareas asignadas todavía. Pedile al dueño que te las habilite en Configuración → Usuarios y roles.</p>
       )}
 
       {msg && <div className={msg.ok ? 'notice' : 'alert'} style={{ marginTop: 12 }}>{msg.text}</div>}
