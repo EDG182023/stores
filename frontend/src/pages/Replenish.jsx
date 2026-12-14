@@ -4,6 +4,7 @@ import { useBusiness } from '../lib/BusinessContext.jsx';
 import { dateOnly, locLabel, money, num, toNumber, unitLabel } from '../lib/format.js';
 import Scanner from '../components/Scanner.jsx';
 import { onDataChanged, rpc } from '../lib/api.js';
+import { useSearchParams } from 'react-router-dom';
 
 /** Reposición (compras) y, en el nivel industrial, recepción con ubicación, lote, vencimiento y serie */
 export default function Replenish() {
@@ -38,6 +39,16 @@ export default function Replenish() {
     setLocations(l || []);
   }, [business.id, useLoc]);
   useEffect(() => { load(); }, [load]);
+
+  // Desde Productos → "Recibir": arranca la recepción con ese producto cargado
+  const [params, setParams] = useSearchParams();
+  const pre = params.get('producto');
+  useEffect(() => {
+    if (!pre || !products.length) return;
+    const p = products.find((x) => x.id === pre);
+    if (p) add(p);
+    setParams({}, { replace: true });
+  }, [pre, products]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => onDataChanged(load), [load]);
 
   const byId = useMemo(() => Object.fromEntries(products.map((p) => [p.id, p])), [products]);

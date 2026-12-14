@@ -46,4 +46,12 @@ t test_009.sql
 run migration_010_auditoria_detallada.sql -1
 run migration_010_auditoria_detallada.sql -1
 t test_010.sql
+# La 011 (el stock se mueve por su flujo) va después de la 008; no depende de la 010
+run migration_011_flujo_wms.sql -1
+run migration_011_flujo_wms.sql -1
+t test_011.sql
+# La 012 (Remarcador con IA) sólo necesita la 003
+run migration_012_remarcador.sql -1
+run migration_012_remarcador.sql -1
+t test_012.sql
 rm -rf "$TMP"

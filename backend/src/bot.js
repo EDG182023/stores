@@ -9,6 +9,7 @@ import {
 import { runAgent, aiEnabled } from './agent.js';
 import { getAccess, can, hasModule, ROLE_LABEL, DISABLED_TEXT } from './access.js';
 import { transcribe } from './llm.js';
+import { createProposal, fileKind } from './remarcador.js';
 
 const TZ = process.env.TZ_NEGOCIO || 'America/Argentina/Buenos_Aires';
 const FRONTEND_URL = process.env.FRONTEND_URL || '';
@@ -36,6 +37,9 @@ export function helpFor(access) {
   parts.push('Separá los datos con <code>|</code> o <code>;</code>. Los números aceptan 1.500,50 o 1500.5');
   if (!access || hasModule(access, 'asistente')) {
     parts.push('💬 <b>Asistente IA:</b> también podés escribirme normal ("vendí 2 remeras negras", "¿qué tengo con stock bajo?"), mandarme un <b>audio</b> o una <b>foto</b> de un artículo para reconocerlo.');
+  }
+  if (c('ver_costos') && c('productos')) {
+    parts.push('🏷️ <b>Remarcar:</b> mandame la <b>lista de precios del proveedor</b> (PDF, Excel o una foto con la palabra "lista") y te preparo los precios nuevos manteniendo tu margen.');
   }
   return parts.join('\n\n');
 }
@@ -431,9 +435,57 @@ ${top ? `\n<b>🏆 Más vendidos</b>\n${top}\n` : ''}
     }
   }
 
+  // ---------- Remarcador: lista de precios del proveedor (PDF, Excel, CSV o foto con "lista") ----------
+  const PRICE_CAPTION = /\b(lista|precios?|proveedor|remarc)/i;
+  async function readPriceList(ctx, fileId, mime, fileName) {
+    const { business, access, userId } = ctx.state;
+    if (!can(access, 'ver_costos') || !can(access, 'productos')) {
+      return ctx.reply('Sólo el dueño puede actualizar precios con la lista del proveedor.');
+    }
+    if (!process.env.GEMINI_API_KEY) return ctx.reply('Para leer listas de precios hay que activar la IA (GEMINI_API_KEY).');
+    try {
+      await ctx.sendChatAction('typing').catch(() => {});
+      await ctx.reply('📄 Recibí la lista. La leo y la comparo con tu catálogo, puede tardar un minuto…');
+      const link = await ctx.telegram.getFileLink(fileId);
+      const buffer = Buffer.from(await (await fetch(link.href)).arrayBuffer());
+      const u = await createProposal({ businessId: business.id, userId, source: 'telegram', file: { buffer, mime, fileName }, fileName });
+      const s = u.summary || {};
+      const pct = s.avg_cost_pct !== null && s.avg_cost_pct !== undefined ? `${s.avg_cost_pct > 0 ? '+' : ''}${String(s.avg_cost_pct).replace('.', ',')}%` : '—';
+      const url = FRONTEND_URL ? `${FRONTEND_URL.replace(/\/$/, '')}/precios?lista=${u.id}` : '';
+      return html(ctx, [
+        `🏷️ <b>Lista${u.supplier ? ` de ${esc(u.supplier)}` : ''}</b>: ${s.rows} artículos`,
+        `✅ ${s.matched} encontrados en tu catálogo (${s.by_code} por código)`,
+        s.to_review ? `👀 ${s.to_review} para revisar` : null,
+        s.unmatched ? `➕ ${s.unmatched} que no tenés cargados` : null,
+        `📈 Aumento promedio de costo: <b>${pct}</b>`,
+        '',
+        'Todavía no cambié ningún precio. ' + (url ? `Revisalo y aplicalo acá:\n${esc(url)}` : 'Revisalo y aplicalo en el panel, en Productos → Actualizar precios.'),
+      ].filter((x) => x !== null).join('\n'));
+    } catch (e) {
+      console.error('[lista telegram]', e);
+      return ctx.reply('⚠️ No pude leer la lista: ' + e.message);
+    }
+  }
+
+  bot.on('document', async (ctx) => {
+    if (!ctx.state.business) return ctx.reply('Primero vinculá este chat: /vincular CODIGO');
+    const d = ctx.message.document;
+    const kind = fileKind(d.mime_type || '', d.file_name || '');
+    if (!kind) return ctx.reply('Puedo leer listas de precios en PDF, Excel (.xlsx), CSV o foto.');
+    if (d.file_size > 8 * 1024 * 1024) return ctx.reply('El archivo es muy grande (máximo 8 MB).');
+    if (kind === 'image' && !PRICE_CAPTION.test(ctx.message.caption || '')) {
+      return ctx.reply('Si es una lista de precios, mandala de nuevo con la palabra "lista" en el texto.');
+    }
+    return readPriceList(ctx, d.file_id, d.mime_type || '', d.file_name || '');
+  });
+
   bot.on('photo', async (ctx) => {
     const business = ctx.state.business;
     if (!business) return ctx.reply('Primero vinculá este chat: /vincular CODIGO');
+    if (PRICE_CAPTION.test(ctx.message.caption || '')) {
+      const photo = ctx.message.photo[ctx.message.photo.length - 1];
+      return readPriceList(ctx, photo.file_id, 'image/jpeg', 'lista.jpg');
+    }
     if (!aiEnabled()) return ctx.reply('Para reconocer fotos hay que activar el asistente IA (GEMINI_API_KEY).');
     try {
       const photo = ctx.message.photo[ctx.message.photo.length - 1]; // mayor resolución

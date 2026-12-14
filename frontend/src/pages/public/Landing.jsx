@@ -5,6 +5,7 @@ import { PLANS, whatsappUrl } from '../../lib/legal.js';
 const FEATURES = [
   ['🎙️', 'Con un audio', '"Vendí 2 remeras negras" y el stock se actualiza solo. También por Telegram.'],
   ['📸', 'Con una foto', 'Le mostrás un artículo y lo reconoce: te dice cuál es, cuánto queda y a qué precio.'],
+  ['💲', 'Remarcá con la lista del proveedor', 'Subís la lista en PDF, Excel o foto y la IA te propone los precios nuevos sin perder margen.'],
   ['📊', 'Ganancia real', 'Ventas, gastos, margen y caja del día, la semana o el mes, desde el celu.'],
   ['📥', 'Sin cargar todo a mano', 'Subí tu planilla de Excel con los productos y empezás en minutos.'],
   ['👥', 'Tu equipo', 'Vendedores, encargados y depósito, cada uno con lo que tiene que ver.'],
@@ -33,6 +34,24 @@ export default function Landing({ loggedIn }) {
             <p className="muted">{text}</p>
           </div>
         ))}
+      </section>
+
+      <section className="card pub-remarcador">
+        <div>
+          <span className="badge green">Nuevo</span>
+          <h2>Llegó la lista nueva del proveedor: remarcá en 2 minutos</h2>
+          <p className="muted">
+            Subí el PDF, el Excel o una foto de la lista (o mandala por Telegram). La IA encuentra cada artículo en tu catálogo,
+            calcula el costo nuevo con tu descuento e IVA y te propone el precio de venta que mantiene tu margen, redondeado.
+            Revisás, tocás <b>Aplicar</b> y listo. Si algo no te convence, lo deshacés.
+          </p>
+        </div>
+        <ol className="muted">
+          <li>📄 Subís la lista como te la manda el proveedor</li>
+          <li>🔎 Empareja por código o por nombre, aunque se escriban distinto</li>
+          <li>💲 Te muestra cuánto subió cada costo y el precio nuevo</li>
+          <li>✅ Aplicás todo junto, sin tocar producto por producto</li>
+        </ol>
       </section>
 
       <section id="precios" className="pub-pricing">

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase.js';
 import { useBusiness } from '../lib/BusinessContext.jsx';
-import { UNITS, margin, money, num, toNumber, unitLabel } from '../lib/format.js';
+import { UNITS, flowRules, margin, money, num, toNumber, unitLabel } from '../lib/format.js';
+import { Link } from 'react-router-dom';
 import Modal from '../components/Modal.jsx';
 import MovementForm from '../components/MovementForm.jsx';
 import { onDataChanged } from '../lib/api.js';
@@ -33,6 +34,7 @@ function withVariants(list) {
 
 export default function Products() {
   const { business, session, can, hasModule } = useBusiness();
+  const rules = flowRules(hasModule, business);
   const cur = business.currency;
   const owner = can('productos');
   const costs = can('ver_costos');
@@ -89,6 +91,7 @@ export default function Products() {
         {owner && (
           <div className="btn-group">
             <button className="btn ghost" onClick={() => setImporting(true)}>📥 Importar Excel</button>
+            {costs && <Link className="btn ghost" to="/precios">💲 Actualizar precios con la lista del proveedor</Link>}
             {costs && sellable.length > 0 && (
               <button className="btn ghost" onClick={() => downloadText(`productos-${new Date().toISOString().slice(0, 10)}.csv`, productsToCsv(sellable))}>📤 Exportar</button>
             )}
@@ -144,8 +147,11 @@ export default function Products() {
                       {costs && <td className="r">{p.is_group ? '' : money(p.stock * p.unit_cost, cur)}</td>}
                       <td className="actions">
                         {owner && !p.is_group && <>
-                          <button className="btn small green" onClick={() => setMoving({ type: 'venta', product: p })}>Vender</button>
-                          <button className="btn small blue" onClick={() => setMoving({ type: 'compra', product: p })}>Reponer</button>
+                          {/* Con Pedidos o Recepción activos el stock entra y sale por su flujo, no desde acá */}
+                          {rules.looseSale && <button className="btn small green" onClick={() => setMoving({ type: 'venta', product: p })}>Vender</button>}
+                          {rules.looseBuy
+                            ? <button className="btn small blue" onClick={() => setMoving({ type: 'compra', product: p })}>Reponer</button>
+                            : hasModule('reposicion') && can('reponer') && <Link className="btn small blue" to={`/recepcion?producto=${p.id}`} title="Abre Recepción con este producto">Recibir</Link>}
                           <button className="icon-btn" title="Ajustar stock" onClick={() => setMoving({ type: 'ajuste', product: p })}>±</button>
                         </>}
                         {owner && p.is_group && <button className="btn small ghost" onClick={() => setAddingVariant(p)}>+ Variante</button>}
