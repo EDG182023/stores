@@ -414,3 +414,16 @@ button.nav-item { background: none; border: 0; font: inherit; cursor: pointer; t
   .pub-main { padding: 8px 16px 40px; }
   .pub-nav { gap: 10px; }
 }
+
+/* ---------- Auditoría ---------- */
+.audit-filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-bottom: 14px; }
+.audit-filters label { display: flex; flex-direction: column; gap: 4px; min-width: 140px; }
+.audit-filters .audit-search { flex: 1; min-width: 200px; }
+.audit-lbl { font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.audit-table td { vertical-align: top; }
+.audit-table tr.audit-detail:hover, .audit-table tr.audit-detail td { background: var(--panel-2); }
+.audit-box { display: flex; flex-direction: column; gap: 10px; padding: 4px 0; }
+.audit-meta { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.audit-box .table { background: var(--panel); border-radius: 8px; }
+.audit-before { color: var(--red); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--red) 50%, transparent); }
+.audit-after { color: var(--green); font-weight: 600; }

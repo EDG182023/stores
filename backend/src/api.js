@@ -1,5 +1,5 @@
 import express from 'express';
-import { supabase } from './supabase.js';
+import { supabase, withActor } from './supabase.js';
 import { runAgent, aiEnabled } from './agent.js';
 import { transcribe } from './llm.js';
 import { getAccess, resolveBusiness } from './access.js';
@@ -53,7 +53,8 @@ async function auth(req, res, next) {
     req.user = user;
     req.business = business;
     req.access = access;
-    return next();
+    // Lo que se escriba en la base durante este pedido queda a nombre de esta persona
+    return withActor({ userId: user.id, source: 'web' }, next);
   } catch (e) {
     console.error('[auth]', e.message);
     return res.status(500).json({ error: e.message });

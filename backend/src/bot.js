@@ -1,5 +1,5 @@
 import { Telegraf } from 'telegraf';
-import { supabase, keyDiagnostics, uploadImage } from './supabase.js';
+import { supabase, keyDiagnostics, uploadImage, withActor } from './supabase.js';
 import {
   commandArgs, splitArgs, parseNumber, money, qty, esc, likeEscape, dateTime,
 } from './utils.js';
@@ -117,6 +117,8 @@ export function createBot(token) {
           ctx.state.business = { id: business.id, name: business.name, currency: business.currency };
           ctx.state.userId = userId;
           ctx.state.access = access;
+          // Lo que haga este chat queda en la auditoría a nombre de su persona, vía Telegram
+          return withActor({ userId, source: 'telegram', via: 'telegram' }, next);
         } else {
           ctx.state.revoked = true; // la persona ya no es parte del negocio
         }

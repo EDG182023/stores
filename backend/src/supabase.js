@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { createClient } from '@supabase/supabase-js';
 
 const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY } = process.env;
@@ -38,8 +39,38 @@ export function keyDiagnostics() {
 const diag = keyDiagnostics();
 if (!diag.ok) console.error('⚠️  ' + diag.mensaje, diag);
 
+// Quién pidió cada cambio que hace el servidor. El servidor escribe con la clave secreta
+// (sin usuario), así que la auditoría no sabría si fue el asistente, el bot o un cobro.
+// Cada pedido a la base lleva estos encabezados y el trigger de auditoría los guarda.
+const actorStore = new AsyncLocalStorage();
+
+/** Corre fn sabiendo quién la pidió: { userId, source: 'web'|'asistente'|'telegram'|'sistema', via } */
+export function withActor(actor, fn) {
+  return actorStore.run({ ...actorStore.getStore(), ...actor }, fn);
+}
+export const currentActor = () => actorStore.getStore() || null;
+
+/** Encabezados x-sf-* con la persona y el canal del pedido en curso */
+export function actorHeaders(actor = currentActor()) {
+  const h = {};
+  if (!actor) return h;
+  if (actor.userId && /^[0-9a-f-]{36}$/i.test(actor.userId)) h['x-sf-user'] = actor.userId;
+  if (actor.source) h['x-sf-source'] = actor.source;
+  if (actor.via) h['x-sf-via'] = actor.via;
+  return h;
+}
+
+function fetchWithActor(input, init = {}) {
+  const extra = actorHeaders();
+  if (!Object.keys(extra).length) return fetch(input, init);
+  const headers = new Headers(init.headers || (input instanceof Request ? input.headers : undefined));
+  for (const [k, v] of Object.entries(extra)) headers.set(k, v);
+  return fetch(input, { ...init, headers });
+}
+
 export const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY.trim(), {
   auth: { persistSession: false, autoRefreshToken: false },
+  global: { fetch: fetchWithActor },
 });
 
 export const IMAGES_BUCKET = 'product-images';
