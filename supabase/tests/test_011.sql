@@ -1,5 +1,5 @@
 -- =====================================================================
---  Pruebas de la migración 010 (el stock se mueve por su flujo).
+--  Pruebas de la migración 011 (el stock se mueve por su flujo).
 --  Se corre con run_tests.sh. NUNCA en producción.
 -- =====================================================================
 \set ON_ERROR_STOP on
@@ -69,4 +69,4 @@ select t.fails($$insert into movements(business_id, product_id, type, quantity, 
   values ('10000000-0000-0000-0000-0000000000c2', '20000000-0000-0000-0000-0000000000c3', 'compra', 1, 50, 'web', 'x')$$,
   'permiso', 'el vendedor no repone stock');
 reset role;
-select 'PASARON las pruebas de la 010';
+select 'PASARON las pruebas de la 011';

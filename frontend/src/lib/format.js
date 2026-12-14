@@ -70,7 +70,7 @@ export const TASKS = [
 /** Módulos que hacen que el negocio "tenga depósito" */
 export const DEPOT_MODULES = ['ubicaciones', 'lotes', 'series', 'recepciones', 'pedidos', 'auditoria'];
 
-/** Reglas del flujo según los módulos del rubro (las mismas que aplica la base, migración 010):
+/** Reglas del flujo según los módulos del rubro (las mismas que aplica la base, migración 011):
  *  con Recepciones no hay compra suelta, con Pedidos no hay venta suelta, y en un depósito
  *  el ajuste lleva motivo (y posición si hay Ubicaciones). El comercio simple queda igual. */
 export function flowRules(hasModule) {

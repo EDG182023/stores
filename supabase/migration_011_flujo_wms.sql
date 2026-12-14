@@ -1,5 +1,5 @@
 -- =====================================================================
---  StockFácil · Migración 010: el stock se mueve por su flujo
+--  StockFácil · Migración 011: el stock se mueve por su flujo
 --  Correr DESPUÉS de migration_008. Se puede correr más de una vez.
 --
 --  Hasta ahora cualquier pantalla (Productos, Movimientos), el bot, el
