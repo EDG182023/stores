@@ -70,6 +70,28 @@ export const TASKS = [
 /** Módulos que hacen que el negocio "tenga depósito" */
 export const DEPOT_MODULES = ['ubicaciones', 'lotes', 'series', 'recepciones', 'pedidos', 'auditoria'];
 
+/** Rubros estructurados (depósito / industria): la mercadería sale siempre por un pedido.
+ *  Los no estructurados (kiosco, ropa, tienda…) venden suelto aunque además usen Pedidos. */
+export const STRUCTURED_RUBROS = ['industria'];
+export const isStructured = (business) => STRUCTURED_RUBROS.includes(business?.rubro);
+
+/** Reglas del flujo según el rubro y los módulos (las mismas que aplica la base, migración 011):
+ *  con Recepciones no hay compra suelta; en un rubro estructurado no hay venta suelta ni de
+ *  mostrador; y en un depósito el ajuste lleva motivo (y posición si hay Ubicaciones). */
+export function flowRules(hasModule, business) {
+  // Pedidos solo no cuenta: un kiosco que toma pedidos sigue siendo un comercio simple
+  const depot = isStructured(business) || DEPOT_MODULES.filter((m) => m !== 'pedidos').some(hasModule);
+  return {
+    looseBuy: !hasModule('recepciones'),
+    looseSale: !isStructured(business),
+    adjustReason: depot,
+    adjustLocation: hasModule('ubicaciones'),
+  };
+}
+
+/** Motivos de ajuste más comunes */
+export const ADJUST_REASONS = ['Rotura', 'Vencido', 'Faltante', 'Sobrante', 'Error de carga', 'Muestra / consumo interno'];
+
 export const DOC_STATUS = {
   abierto: { label: 'Abierto', cls: 'blue' }, preparando: { label: 'Preparando', cls: 'yellow' },
   despachado: { label: 'Despachado', cls: 'green' }, cerrado: { label: 'Cerrado', cls: 'green' },

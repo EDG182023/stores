@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase.js';
 import { useBusiness } from '../lib/BusinessContext.jsx';
-import { MOVE_TYPES, dateTime, money, num } from '../lib/format.js';
+import { MOVE_TYPES, dateTime, flowRules, money, num } from '../lib/format.js';
+import { Link } from 'react-router-dom';
 import Modal from '../components/Modal.jsx';
 import MovementForm from '../components/MovementForm.jsx';
 import { onDataChanged } from '../lib/api.js';
 
 export default function Movements() {
-  const { business } = useBusiness();
+  const { business, can, hasModule } = useBusiness();
+  const rules = flowRules(hasModule, business);
   const cur = business.currency;
   const [rows, setRows] = useState([]);
   const [products, setProducts] = useState([]);
@@ -61,8 +63,9 @@ export default function Movements() {
           <p className="muted">Entradas {money(totals.in, cur)} · Salidas {money(totals.out, cur)} (de lo listado)</p>
         </div>
         <div className="btn-group">
-          <button className="btn green" onClick={() => setOpen('venta')}>+ Venta</button>
-          <button className="btn blue" onClick={() => setOpen('compra')}>+ Compra</button>
+          {rules.looseSale && <button className="btn green" onClick={() => setOpen('venta')}>+ Venta</button>}
+          {rules.looseBuy ? <button className="btn blue" onClick={() => setOpen('compra')}>+ Compra</button>
+            : hasModule('reposicion') && can('reponer') && <Link className="btn blue" to="/recepcion">+ Recepción</Link>}
           <button className="btn red" onClick={() => setOpen('gasto')}>+ Gasto</button>
         </div>
       </header>
