@@ -70,6 +70,22 @@ export const TASKS = [
 /** Módulos que hacen que el negocio "tenga depósito" */
 export const DEPOT_MODULES = ['ubicaciones', 'lotes', 'series', 'recepciones', 'pedidos', 'auditoria'];
 
+/** Reglas del flujo según los módulos del rubro (las mismas que aplica la base, migración 010):
+ *  con Recepciones no hay compra suelta, con Pedidos no hay venta suelta, y en un depósito
+ *  el ajuste lleva motivo (y posición si hay Ubicaciones). El comercio simple queda igual. */
+export function flowRules(hasModule) {
+  const depot = DEPOT_MODULES.some(hasModule);
+  return {
+    looseBuy: !hasModule('recepciones'),
+    looseSale: !hasModule('pedidos'),
+    adjustReason: depot,
+    adjustLocation: hasModule('ubicaciones'),
+  };
+}
+
+/** Motivos de ajuste más comunes */
+export const ADJUST_REASONS = ['Rotura', 'Vencido', 'Faltante', 'Sobrante', 'Error de carga', 'Muestra / consumo interno'];
+
 export const DOC_STATUS = {
   abierto: { label: 'Abierto', cls: 'blue' }, preparando: { label: 'Preparando', cls: 'yellow' },
   despachado: { label: 'Despachado', cls: 'green' }, cerrado: { label: 'Cerrado', cls: 'green' },

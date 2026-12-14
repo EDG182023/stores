@@ -42,4 +42,8 @@ t test_008.sql
 run migration_009_bajas.sql -1
 run migration_009_bajas.sql -1
 t test_009.sql
+# La 010 (el stock se mueve por su flujo) va después de la 008
+run migration_010_flujo_wms.sql -1
+run migration_010_flujo_wms.sql -1
+t test_010.sql
 rm -rf "$TMP"
