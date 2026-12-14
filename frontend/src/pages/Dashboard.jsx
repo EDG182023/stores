@@ -29,7 +29,7 @@ function range(k) {
   return { from, to };
 }
 
-const C = { ventas: '#22c55e', ganancia: '#6366f1', entradas: '#22c55e', salidas: '#ef4444' };
+const C = { ventas: '#3d4ed8', ganancia: '#f5b301', entradas: '#22c55e', salidas: '#f0645a' };
 
 export default function Dashboard() {
   const { business } = useBusiness();
@@ -80,7 +80,7 @@ export default function Dashboard() {
       {error && <div className="alert">{error}</div>}
       {!data ? <div className="muted">Cargando…</div> : (
         <>
-          <section className="kpis">
+          <section className="kpis hero-first">
             <Kpi label="Ventas" value={money(data.kpis.ventas, cur)}
               hint={`${data.kpis.cantidad_ventas} ventas · ${num(data.kpis.unidades_vendidas)} u · ticket ${money(data.kpis.ticket_promedio, cur)}`} tone="green" />
             <Kpi label="Ganancia bruta" value={money(data.kpis.ganancia_bruta, cur)} hint={`Margen ${data.kpis.margen}% · costo ${money(data.kpis.costo_ventas, cur)}`} />
