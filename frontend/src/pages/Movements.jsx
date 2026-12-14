@@ -9,7 +9,7 @@ import { onDataChanged } from '../lib/api.js';
 
 export default function Movements() {
   const { business, can, hasModule } = useBusiness();
-  const rules = flowRules(hasModule);
+  const rules = flowRules(hasModule, business);
   const cur = business.currency;
   const [rows, setRows] = useState([]);
   const [products, setProducts] = useState([]);

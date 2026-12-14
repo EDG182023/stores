@@ -18,6 +18,7 @@ import Audit from './pages/Audit.jsx';
 import Notifications from './pages/Notifications.jsx';
 import OAuthConsent from './pages/OAuthConsent.jsx';
 import Admin from './pages/Admin.jsx';
+import { isStructured } from './lib/format.js';
 import Plan from './pages/Plan.jsx';
 import Picking from './pages/Picking.jsx';
 import Positions from './pages/Positions.jsx';
@@ -57,7 +58,7 @@ export default function App() {
 /** Pantallas disponibles según rol y módulos (el menú usa la misma lista).
  *  Cada rol abre en su trabajo: el dueño en Inicio, el vendedor en Vender,
  *  el encargado y el operario en Tareas, el administrador en Administración. */
-export function screens({ can, hasModule, hasDepot, isOperario, isPlatformAdmin, role }) {
+export function screens({ business, can, hasModule, hasDepot, isOperario, isPlatformAdmin, role }) {
   const s = [];
   const add = (x) => s.push(x);
   const reception = hasModule('recepciones');
@@ -71,8 +72,8 @@ export function screens({ can, hasModule, hasDepot, isOperario, isPlatformAdmin,
   const depoAdmin = ubic && can('configurar_deposito');
   const mover = ubic && (can('configurar_deposito') || (can('deposito') && can('tarea_mover')));
 
-  // ── Ventas: mostrador ──────────────────────────────────────────────
-  if (can('vender')) add({ group: 'ventas', path: '/vender', label: 'Vender', icon: '🛒', element: <Sell /> });
+  // ── Ventas: mostrador (no existe en los rubros estructurados: ahí todo sale por pedido) ──
+  if (can('vender') && !isStructured(business)) add({ group: 'ventas', path: '/vender', label: 'Vender', icon: '🛒', element: <Sell /> });
 
   // ── Recepción: lo que llega al negocio ─────────────────────────────
   if (can('reponer') && hasModule('reposicion') && (!isOperario || can('tarea_recibir'))) {
@@ -107,7 +108,7 @@ export function screens({ can, hasModule, hasDepot, isOperario, isPlatformAdmin,
 
   // Pantalla de inicio de cada rol
   const homeFor = isPlatformAdmin ? '/admin'
-    : role === 'vendedor' ? '/vender'
+    : role === 'vendedor' ? (isStructured(business) ? '/pedidos' : '/vender')
     : (role === 'deposito' || role === 'encargado') ? '/tareas'
     : '/inicio';
   const home = s.find((x) => x.path === homeFor) || s.find((x) => !x.hidden) || s[0];

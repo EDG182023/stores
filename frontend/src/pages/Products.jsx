@@ -34,7 +34,7 @@ function withVariants(list) {
 
 export default function Products() {
   const { business, session, can, hasModule } = useBusiness();
-  const rules = flowRules(hasModule);
+  const rules = flowRules(hasModule, business);
   const cur = business.currency;
   const owner = can('productos');
   const costs = can('ver_costos');

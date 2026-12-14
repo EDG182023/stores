@@ -37,7 +37,10 @@ select t.fails($$insert into movements(business_id, product_id, type, quantity, 
   'entra por Recepción', 'con Recepción activa no hay compra suelta');
 select t.fails($$insert into movements(business_id, product_id, type, quantity, source, created_by)
   values ('10000000-0000-0000-0000-0000000000c1', '20000000-0000-0000-0000-0000000000c1', 'venta', 1, 'web', 'x')$$,
-  'sale por un pedido', 'con Pedidos activo no hay venta suelta');
+  'sale por un pedido', 'en un rubro estructurado no hay venta suelta');
+select t.fails($$select register_document('10000000-0000-0000-0000-0000000000c1', 'ticket',
+  '[{"product_id":"20000000-0000-0000-0000-0000000000c1","quantity":1}]'::jsonb)$$,
+  'no hay venta de mostrador', 'en un rubro estructurado no hay ticket de mostrador');
 select t.fails($$insert into movements(business_id, product_id, type, quantity, location_id, source, created_by)
   values ('10000000-0000-0000-0000-0000000000c1', '20000000-0000-0000-0000-0000000000c1', 'ajuste', -1, '30000000-0000-0000-0000-0000000000c1', 'web', 'x')$$,
   'motivo', 'el ajuste en depósito pide motivo');
@@ -53,12 +56,18 @@ select t.ok((select stock from products where id = :'aceite') = 199, 'ajuste con
 select receive_goods(:'dep', jsonb_build_array(jsonb_build_object('product_id', :'aceite', 'quantity', 5, 'unit_cost', 250)), '{}'::jsonb);
 select t.ok((select stock from products where id = :'aceite') = 204, 'la Recepción sigue sumando stock');
 
--- Comercio simple: todo igual que antes
+-- Comercio no estructurado con Pedidos prendido: igual vende suelto y por ticket
+reset role;
+update businesses set modules = modules || '{pedidos}' where id = :'kio';
+:as_duo
 insert into movements(business_id, product_id, type, quantity, unit_price, source, created_by) values (:'kio', :'galle', 'compra', 10, 50, 'web', :'duo');
 insert into movements(business_id, product_id, type, quantity, unit_price, source, created_by) values (:'kio', :'galle', 'compra', 5, 50, 'web', :'duo');
 insert into movements(business_id, product_id, type, quantity, source, created_by) values (:'kio', :'galle', 'venta', 2, 'web', :'duo');
 insert into movements(business_id, product_id, type, quantity, source, created_by) values (:'kio', :'galle', 'ajuste', -1, 'web', :'duo');
-select t.ok((select stock from products where id = :'galle') = 12, 'en el comercio simple compra, venta y ajuste sueltos siguen andando');
+select t.ok((select stock from products where id = :'galle') = 12, 'en el kiosco (aun con Pedidos) compra, venta y ajuste sueltos siguen andando');
+
+select register_document(:'kio', 'ticket', jsonb_build_array(jsonb_build_object('product_id', :'galle', 'quantity', 1)));
+select t.ok((select stock from products where id = :'galle') = 11, 'en el kiosco con Pedidos el ticket de mostrador sigue andando');
 
 -- Permisos: el vendedor no repone ni ajusta por la API
 :as_ven

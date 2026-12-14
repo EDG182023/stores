@@ -15,7 +15,7 @@ const nowLocal = () => {
  */
 export default function MovementForm({ products, initialType = 'venta', initialProductId = '', onDone, lockType = false }) {
   const { business, session, hasModule } = useBusiness();
-  const rules = flowRules(hasModule);
+  const rules = flowRules(hasModule, business);
   // Los tipos que este rubro deja cargar sueltos (el resto va por Recepción o Pedidos)
   const allowed = Object.keys(MOVE_TYPES).filter((k) => k !== 'transferencia'
     && !(k === 'compra' && !rules.looseBuy) && !(k === 'venta' && !rules.looseSale));
