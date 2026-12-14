@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase.js';
 import { money, dateTime, dateOnly, DOC_STATUS, PAYMENTS } from '../lib/format.js';
 import Kpi from '../components/Kpi.jsx';
 import Modal from '../components/Modal.jsx';
+import { AUDIT_TABLES, AUDIT_ACTIONS, auditTitle, auditWho, auditChangesLine } from '../lib/audit.js';
 
 const RUBROS = { ropa: 'Ropa', kiosco: 'Kiosco', tienda: 'Tienda', industria: 'Industria' };
 const SUB_STATUS = { trial: 'Prueba', activa: 'Activa', pausada: 'Pausada', vencida: 'Vencida', suspendida: 'Suspendida', cancelada: 'Cancelada' };
@@ -11,8 +12,6 @@ const PAY_STATUS = { pendiente: 'Pendiente', pagado: 'Pagado', rechazado: 'Recha
 const PAY_TONE = { pendiente: 'yellow', pagado: 'green', rechazado: 'red', anulado: '' };
 const DOC_ONE = { ticket: 'Ticket', compra: 'Compra', recepcion: 'Recepción', pedido: 'Pedido', conteo: 'Conteo' };
 const DOC_TYPES = { ticket: 'Tickets', compra: 'Compras', recepcion: 'Recepciones', pedido: 'Pedidos', conteo: 'Conteos' };
-const TABLES = { products: 'Productos', movements: 'Movimientos', documents: 'Documentos', business_members: 'Usuarios', locations: 'Ubicaciones', businesses: 'Negocio', business_invites: 'Invitaciones', subscriptions: 'Suscripción', payments: 'Estado de cuenta' };
-const ACTIONS = { insert: 'alta', update: 'cambio', delete: 'baja' };
 const payLabel = (v) => PAYMENTS.find(([k]) => k === v)?.[1] || v || '';
 const ago = (d) => {
   if (!d) return 'Nunca';
@@ -371,13 +370,6 @@ function AuditTab({ b }) {
   useEffect(() => {
     supabase.rpc('admin_audit', { p_business: b.id, p_limit: limit }).then(({ data }) => setRows(data || []));
   }, [b.id, limit]);
-  const fmt = (v) => (v === null || v === undefined ? '—' : typeof v === 'object' ? JSON.stringify(v) : String(v));
-  const summary = (r) => {
-    const c = r.changes || {};
-    if (r.action === 'update') return Object.entries(c).map(([k, v]) => `${k}: ${fmt(v?.antes)} → ${fmt(v?.despues)}`).join(' · ');
-    return [c.name, c.product_name, c.type, c.code, c.email, c.role, c.concept, c.quantity !== undefined ? `cant. ${c.quantity}` : null, c.number ? `#${c.number}` : null, c.status]
-      .filter(Boolean).join(' · ');
-  };
   return (
     <div className="admin-tab">
       <div className="card no-pad">
@@ -389,9 +381,9 @@ function AuditTab({ b }) {
                 {rows.map((r) => (
                   <tr key={r.id}>
                     <td className="nowrap">{dateTime(r.created_at)}</td>
-                    <td className="small">{r.actor && /^\d+$/.test(r.actor) ? 'Telegram' : r.actor || 'Sistema'}</td>
-                    <td className="nowrap">{TABLES[r.table_name] || r.table_name} · {ACTIONS[r.action] || r.action}</td>
-                    <td className="small">{summary(r)}</td>
+                    <td className="small">{auditWho(r).icon} {auditWho(r).name}</td>
+                    <td className="nowrap">{AUDIT_TABLES[r.table_name]?.label || r.table_name} · {AUDIT_ACTIONS[r.action]?.label || r.action}</td>
+                    <td className="small">{auditTitle(r)}{r.action === 'update' && <div className="muted">{auditChangesLine(r)}</div>}</td>
                   </tr>
                 ))}
               </tbody>

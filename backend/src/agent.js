@@ -7,7 +7,7 @@ import {
   stockDetail, findLocation, openOrders, dispatchOrder, loadHistory, saveHistory,
 } from './actions.js';
 import { can, hasModule } from './access.js';
-import { supabase } from './supabase.js';
+import { supabase, withActor } from './supabase.js';
 
 export { aiEnabled };
 const TZ = process.env.TZ_NEGOCIO || 'America/Argentina/Buenos_Aires';
@@ -482,7 +482,12 @@ async function runTool(name, input, ctx) {
  * @param message texto del usuario
  * @param imageUrl URL pública de una foto adjunta (opcional)
  */
-export async function runAgent({ business, access, userId, chatId, message, imageUrl, source = 'asistente', onStatus }) {
+/** Lo que cambie el asistente queda en la auditoría como "Asistente IA", a pedido de quien le escribió y por dónde */
+export function runAgent(args) {
+  return withActor({ userId: args.userId, source: 'asistente', via: args.chatId ? 'telegram' : 'web' }, () => runAgentInner(args));
+}
+
+async function runAgentInner({ business, access, userId, chatId, message, imageUrl, source = 'asistente', onStatus }) {
   // Historial y foto se piden ya, en paralelo con el control del tope (antes iban uno detrás del otro)
   const where = { businessId: business.id, userId, chatId };
   const historyP = loadHistory(where);

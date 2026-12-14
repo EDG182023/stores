@@ -42,6 +42,10 @@ t test_008.sql
 run migration_009_bajas.sql -1
 run migration_009_bajas.sql -1
 t test_009.sql
+# La 010 (auditoría detallada) sólo necesita la 003
+run migration_010_auditoria_detallada.sql -1
+run migration_010_auditoria_detallada.sql -1
+t test_010.sql
 # La 011 (el stock se mueve por su flujo) va después de la 008; no depende de la 010
 run migration_011_flujo_wms.sql -1
 run migration_011_flujo_wms.sql -1
