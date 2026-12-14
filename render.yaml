@@ -29,5 +29,7 @@ services:
         sync: false
       - key: MP_WEBHOOK_SECRET
         sync: false
+      - key: SALES_NOTIFY_CHAT_ID   # opcional: chat de Telegram donde avisar cada interesado nuevo
+        sync: false
       - key: TZ_NEGOCIO
         value: America/Argentina/Buenos_Aires

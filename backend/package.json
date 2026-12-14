@@ -11,7 +11,7 @@
   "scripts": {
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
-    "test": "node --test src/actor.test.js src/utils.test.js src/access.test.js src/integration.test.js src/billing.test.js src/baja.test.js src/llm.test.js src/agent.speed.test.js src/pricelist.test.js"
+    "test": "node --test src/actor.test.js src/utils.test.js src/access.test.js src/integration.test.js src/billing.test.js src/baja.test.js src/llm.test.js src/agent.speed.test.js src/pricelist.test.js src/sales.test.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.0",

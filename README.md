@@ -174,6 +174,16 @@ Add-ons: cada módulo industrial suelto $9.900 y usuario extra $2.900. Pago anua
 
 > El email que pone el cliente tiene que ser el de su cuenta de Mercado Pago: Mercado Pago rechaza el pago si no coincide.
 
+## Vendedor IA de la landing (migration_013)
+
+En la página principal hay un chat ("¿Dudas? Preguntame") que atiende a quien llega desde un anuncio o las redes: entiende el rubro y el problema, explica cómo lo resuelve StockFácil, recomienda un plan con los precios de `plan_prices` y lleva a crear la cuenta de prueba. No escribe a nadie por su cuenta: sólo responde a quien le habla.
+
+- Cuando la persona deja nombre, rubro, WhatsApp o email, se guarda en la tabla `leads` y aparece en **Administración → Interesados del chat de la página**, con la conversación y un estado (nuevo, contactado, en prueba, cliente, descartado).
+- Si pide hablar con una persona, queda marcado con 🙋.
+- Opcional: cargá `SALES_NOTIFY_CHAT_ID` en Render (el id de tu chat de Telegram con el bot) para recibir un aviso por cada interesado nuevo.
+- Los anuncios pueden llevar a `https://<tu-landing>/?chat=1&utm_source=meta&utm_campaign=ropa`: el chat se abre solo y guarda de qué anuncio vino.
+- Endpoint: `POST /api/ventas/chat` (sin sesión, 40 mensajes por hora por IP). Las consultas de quien no es cliente se borran a los 12 meses.
+
 ## Ideas para seguir
 - Clientes y ventas a cuenta corriente / fiado.
 - Exportar a Excel / PDF.

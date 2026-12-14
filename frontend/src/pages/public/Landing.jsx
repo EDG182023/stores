@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import PublicLayout from './PublicLayout.jsx';
+import SalesChat from '../../components/SalesChat.jsx';
 import { PLANS, whatsappUrl } from '../../lib/legal.js';
 
 const FEATURES = [
@@ -71,6 +72,7 @@ export default function Landing({ loggedIn }) {
         </div>
         <p className="muted small">Pago anual: 2 meses de regalo. Cobro mensual automático con Mercado Pago.</p>
       </section>
+      <SalesChat />
     </PublicLayout>
   );
 }
