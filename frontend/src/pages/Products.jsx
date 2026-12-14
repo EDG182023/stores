@@ -91,6 +91,7 @@ export default function Products() {
         {owner && (
           <div className="btn-group">
             <button className="btn ghost" onClick={() => setImporting(true)}>📥 Importar Excel</button>
+            {costs && <Link className="btn ghost" to="/precios">💲 Actualizar precios con la lista del proveedor</Link>}
             {costs && sellable.length > 0 && (
               <button className="btn ghost" onClick={() => downloadText(`productos-${new Date().toISOString().slice(0, 10)}.csv`, productsToCsv(sellable))}>📤 Exportar</button>
             )}

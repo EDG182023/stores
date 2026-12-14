@@ -6,6 +6,10 @@ import { getAccess, resolveBusiness } from './access.js';
 import { loadHistory } from './actions.js';
 import { billing, billingEnabled, webhook } from './billing.js';
 import { bajaHandler } from './baja.js';
+import { can } from './access.js';
+import {
+  createProposal, recalcProposal, getProposal, listProposals, applyProposal, undoProposal, fileKind,
+} from './remarcador.js';
 
 export const api = express.Router();
 
@@ -130,6 +134,65 @@ api.post('/transcribe', auth, async (req, res) => {
     console.error('[transcribe]', e.message);
     return res.status(e.status === 429 ? 429 : 500).json({ error: e.message });
   }
+});
+
+// ---------- Remarcador con IA: lista del proveedor → precios nuevos ----------
+// Sólo quien ve costos y edita productos (el dueño). Nada se aplica sin aprobación.
+const canReprice = (req, res, next) => (can(req.access, 'ver_costos') && can(req.access, 'productos')
+  ? next() : res.status(403).json({ error: 'Sólo el dueño puede actualizar precios con la lista del proveedor.' }));
+const priceError = (res, e) => {
+  console.error('[remarcador]', e.message);
+  return res.status(e.status && e.status < 600 ? e.status : 500).json({ error: e.message || 'Error' });
+};
+
+api.get('/prices', auth, canReprice, async (req, res) => {
+  try { return res.json({ lists: await listProposals(req.business.id) }); } catch (e) { return priceError(res, e); }
+});
+api.get('/prices/:id', auth, canReprice, async (req, res) => {
+  try { return res.json(await getProposal(req.business.id, req.params.id)); } catch (e) { return priceError(res, e); }
+});
+
+// Body: { file_base64, mime, file_name } (PDF, foto, xlsx, csv) o { sheet: [[...]] } (planilla ya leída en el navegador)
+// más { supplier?, options? }. Con { stream: true } va mandando avances como /chat.
+api.post('/prices/read', auth, canReprice, async (req, res) => {
+  const { file_base64: b64, mime = '', file_name: fileName = '', sheet, supplier, options, stream = false } = req.body || {};
+  if (!b64 && !Array.isArray(sheet)) return res.status(400).json({ error: 'Falta la lista' });
+  if (b64 && !fileKind(mime, fileName)) return res.status(415).json({ error: 'Mandá la lista en PDF, Excel (.xlsx), CSV o una foto.' });
+  const args = {
+    businessId: req.business.id, userId: req.user.id, source: 'web', supplier, options, fileName,
+    sheet: Array.isArray(sheet) ? sheet.slice(0, 5000) : undefined,
+    file: b64 ? { buffer: Buffer.from(b64, 'base64'), mime, fileName } : undefined,
+  };
+  if (!stream) {
+    try { return res.json(await createProposal(args)); } catch (e) { return priceError(res, e); }
+  }
+  res.status(200);
+  res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('X-Accel-Buffering', 'no');
+  res.flushHeaders?.();
+  const send = (obj) => { if (!res.writableEnded) res.write(JSON.stringify(obj) + '\n'); };
+  try {
+    send({ done: await createProposal({ ...args, onStatus: (status) => send({ status }) }) });
+  } catch (e) {
+    console.error('[remarcador]', e.message);
+    send({ error: e.message || 'No se pudo leer la lista' });
+  }
+  return res.end();
+});
+
+// Body: { options?, matches?: { [fila]: product_id | null } }
+api.post('/prices/:id/recalc', auth, canReprice, async (req, res) => {
+  try {
+    return res.json(await recalcProposal({ businessId: req.business.id, id: req.params.id, options: req.body?.options, matches: req.body?.matches || {} }));
+  } catch (e) { return priceError(res, e); }
+});
+// Body: { items: [{ product_id, new_price, new_cost, code }] }
+api.post('/prices/:id/apply', auth, canReprice, async (req, res) => {
+  try { return res.json(await applyProposal({ businessId: req.business.id, id: req.params.id, items: req.body?.items })); } catch (e) { return priceError(res, e); }
+});
+api.post('/prices/:id/undo', auth, canReprice, async (req, res) => {
+  try { return res.json(await undoProposal({ businessId: req.business.id, id: req.params.id })); } catch (e) { return priceError(res, e); }
 });
 
 // ---------- Catálogo público para tiendas online ----------

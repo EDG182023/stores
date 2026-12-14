@@ -24,6 +24,8 @@ Usa Google Gemini (`gemini-3.5-flash-lite`) por defecto, con **facturación acti
 
 **🖼️ Fichas completas**: foto, marca, código de barras, peso, largo/ancho/alto, talle, color, material y descripción comercial.
 
+**💲 Remarcador con IA (migration_012)**: subí la lista de precios del proveedor (PDF, Excel, CSV o una foto) en *Administración → Actualizar precios*, o mandala al bot de Telegram (una foto necesita la palabra "lista" en el texto). La IA lee los artículos, los empareja con tu catálogo (por código del proveedor, SKU o código de barras, y si no por nombre; los dudosos los desempata Gemini) y propone el costo nuevo (con descuento e IVA opcionales) y el precio de venta que mantiene el recargo de cada producto, redondeado. Nada cambia hasta que tocás **Aplicar**; cada lista aplicada se puede deshacer. El costo del proveedor se guarda aparte (`supplier_cost`) y no pisa el costo promedio, así la ganancia histórica no cambia. Sólo el dueño (ver costos + productos). Modelo: `AI_PRICELIST_MODEL` (por defecto el mismo Gemini).
+
 **🔌 Integración con tiendas**: `GET /api/v1/catalog` con header `X-Api-Key` devuelve el catálogo (precio, stock, fotos, medidas, peso) para conectar tu web de ventas.
 
 **Panel web**
@@ -62,7 +64,7 @@ Busca productos por nombre parcial o SKU y entiende números como `1.500,50`.
 
 > Si no querés confirmación por email: *Authentication → Providers → Email → Confirm email* desactivado.
 
-Después corré también **`supabase/migration_002_asistente_fotos.sql`** (fotos, medidas, API key) y **`supabase/migration_003_rubros_roles_industrial.sql`** (rubros, módulos, usuarios con roles, tickets, variantes y nivel industrial) y **`supabase/migration_004_admin_plataforma.sql`** (panel de administración, suscripciones, estado de cuenta y tiendas desactivadas) y **`supabase/migration_005_suscripciones.sql`** (planes, precios y suscripción autogestionada con Mercado Pago) y **`supabase/migration_006_pedidos_cabecera.sql`** (cabecera de entrega en los pedidos: a quién, teléfono, dirección, fecha y observaciones).
+Después corré también **`supabase/migration_002_asistente_fotos.sql`** (fotos, medidas, API key) y **`supabase/migration_003_rubros_roles_industrial.sql`** (rubros, módulos, usuarios con roles, tickets, variantes y nivel industrial) y **`supabase/migration_004_admin_plataforma.sql`** (panel de administración, suscripciones, estado de cuenta y tiendas desactivadas) y **`supabase/migration_005_suscripciones.sql`** (planes, precios y suscripción autogestionada con Mercado Pago) y **`supabase/migration_006_pedidos_cabecera.sql`** (cabecera de entrega en los pedidos: a quién, teléfono, dirección, fecha y observaciones). Para el Remarcador con IA corré también **`supabase/migration_012_remarcador.sql`**.
 
 > Dejá activado *Authentication → Providers → Email → Confirm email*: las invitaciones a vendedores se aceptan por email, y la confirmación garantiza que quien entra es el dueño de ese email.
 
