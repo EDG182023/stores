@@ -8,6 +8,8 @@ import Assistant from './Assistant.jsx';
 export default function Layout({ screens }) {
   const { business, businesses, session, role, hasModule, switchBusiness, access, can } = useBusiness();
   const [chatOpen, setChatOpen] = useState(false);
+  // En el celular el menú es un panel que se abre desde la izquierda
+  const [menuOpen, setMenuOpen] = useState(false);
   const [unread, setUnread] = useState(0);
   const nav = screens.filter((s) => !s.hidden);
   const assistant = hasModule('asistente');
@@ -52,6 +54,16 @@ export default function Layout({ screens }) {
   const groups = GROUPS.map(([k, l, ic]) => [k, l, ic, nav.filter((n) => n.group === k)]).filter(([, , , items]) => items.length);
   const titled = groups.length > 1;
   const { pathname } = useLocation();
+  useEffect(() => { setMenuOpen(false); }, [pathname]);
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const onKey = (e) => { if (e.key === 'Escape') setMenuOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [menuOpen]);
+  const email = session.user.email || '';
+  const initial = (business.name || email || '?').trim().charAt(0).toUpperCase();
+  const current = nav.find((n) => pathname.startsWith(n.path));
   const [closed, setClosed] = useState(() => {
     try { return JSON.parse(localStorage.getItem('stockfacil:menu-cerrado')) || []; } catch { return []; }
   });
@@ -62,16 +74,37 @@ export default function Layout({ screens }) {
   });
 
   return (
-    <div className={`app${chatOpen ? ' chat-open' : ''}`}>
+    <div className={`app${chatOpen ? ' chat-open' : ''}${menuOpen ? ' menu-open' : ''}`}>
+      <header className="mobile-top">
+        <button type="button" className="menu-btn" aria-label="Abrir menú" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}>
+          <span /><span /><span />
+        </button>
+        <div className="mobile-title">
+          <span className="brand-mark" aria-hidden="true">📦</span>
+          <span className="ellipsis">{current ? current.label : 'StockFácil'}</span>
+        </div>
+        {alerts && (
+          <Link to="/avisos" className="mobile-bell" aria-label="Avisos">🔔{unread > 0 && <span className="dot">{unread > 9 ? '9+' : unread}</span>}</Link>
+        )}
+      </header>
+      <div className="menu-scrim" onClick={() => setMenuOpen(false)} aria-hidden="true" />
       <aside className="sidebar">
-        <div className="brand"><span>📦</span> StockFácil</div>
-        {businesses.length > 1 ? (
-          <select className="biz-switch" value={business.id} onChange={(e) => switchBusiness(e.target.value)} title="Cambiar de negocio">
-            {businesses.map((m) => <option key={m.business.id} value={m.business.id}>{m.business.name}</option>)}
-          </select>
-        ) : <div className="biz-name" title={business.name}>{business.name}</div>}
-        <div className="biz-role muted small">{ROLES[role] || role}{business.plan === 'industrial' ? ' · Industrial' : ''}</div>
-        <nav>
+        <div className="brand">
+          <span className="brand-mark" aria-hidden="true">📦</span> StockFácil
+          <button type="button" className="menu-close" aria-label="Cerrar menú" onClick={() => setMenuOpen(false)}>✕</button>
+        </div>
+        <div className="biz-card">
+          <span className="biz-avatar" aria-hidden="true">{initial}</span>
+          <div className="biz-info">
+            {businesses.length > 1 ? (
+              <select className="biz-switch" value={business.id} onChange={(e) => switchBusiness(e.target.value)} title="Cambiar de negocio">
+                {businesses.map((m) => <option key={m.business.id} value={m.business.id}>{m.business.name}</option>)}
+              </select>
+            ) : <div className="biz-name" title={business.name}>{business.name}</div>}
+            <div className="biz-role"><span className="live-dot" />{ROLES[role] || role}{business.plan === 'industrial' ? ' · Industrial' : ''}</div>
+          </div>
+        </div>
+        <nav className="side-nav">
           {top.map(item)}
           {alerts && (
             <NavLink to="/avisos" className={({ isActive }) => `nav-item${isActive ? ' active' : ''}`}>
@@ -99,10 +132,18 @@ export default function Layout({ screens }) {
           })}
         </nav>
         <div className="sidebar-foot">
-          <div className="muted small ellipsis">{session.user.email}</div>
-          <Link className="btn ghost small" to="/configuracion?seccion=cuenta">Mi cuenta</Link>
-          {can('configurar') && <Link className="btn ghost small" to="/plan">Plan y facturación</Link>}
-          <button className="btn ghost small" onClick={() => supabase.auth.signOut()}>Cerrar sesión</button>
+          <div className="foot-links">
+            <Link className="foot-link" to="/configuracion?seccion=cuenta">👤 Mi cuenta</Link>
+            {can('configurar') && <Link className="foot-link" to="/plan">💳 Plan y facturación</Link>}
+          </div>
+          <div className="user-card">
+            <span className="user-avatar" aria-hidden="true">{(email.charAt(0) || '?').toUpperCase()}</span>
+            <div className="user-info">
+              <div className="ellipsis strong" title={email}>{email}</div>
+              <div className="muted small">{ROLES[role] || role}</div>
+            </div>
+            <button className="icon-btn" title="Cerrar sesión" aria-label="Cerrar sesión" onClick={() => supabase.auth.signOut()}>⎋</button>
+          </div>
           <div className="legal-links small">
             <Link to="/terminos">Términos</Link> · <Link to="/privacidad">Privacidad</Link> · <Link to="/baja">Botón de baja</Link>
           </div>
