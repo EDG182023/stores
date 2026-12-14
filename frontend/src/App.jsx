@@ -23,6 +23,7 @@ import Plan from './pages/Plan.jsx';
 import Picking from './pages/Picking.jsx';
 import Positions from './pages/Positions.jsx';
 import Tasks from './pages/Tasks.jsx';
+import PriceUpdate from './pages/PriceUpdate.jsx';
 import Landing from './pages/public/Landing.jsx';
 import Baja from './pages/public/Baja.jsx';
 import { Privacy, Terms } from './pages/public/Legal.jsx';
@@ -101,6 +102,8 @@ export function screens({ business, can, hasModule, hasDepot, isOperario, isPlat
   // ── Administración: datos maestros y configuración ─────────────────
   // El operario busca desde Existencias o sus tareas: Productos queda accesible pero fuera del menú
   add({ group: 'admin', path: '/productos', label: 'Productos', icon: '📦', element: <Products />, hidden: isOperario });
+  // Remarcador con IA: lista del proveedor → precios nuevos (sólo quien ve costos y edita productos)
+  if (can('ver_costos') && can('productos')) add({ group: 'admin', path: '/precios', label: 'Actualizar precios', icon: '💲', element: <PriceUpdate /> });
   // Todos entran a /configuracion (Mi cuenta, Telegram); en el menú sólo quien configura algo
   add({ group: 'admin', path: '/configuracion', label: 'Configuración', icon: '🛠️', element: <Settings />, settings: true, hidden: !(can('configurar') || can('usuarios')) });
   if (hasModule('notificaciones')) add({ path: '/avisos', label: 'Avisos', icon: '🔔', element: <Notifications />, hidden: true });
