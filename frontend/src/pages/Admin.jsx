@@ -94,6 +94,7 @@ export default function Admin() {
         </section>
       )}
       <ServiceRequests />
+      <Leads />
       <div className="toolbar">
         <input className="search" placeholder="Buscar negocio o email del dueño" value={q} onChange={(e) => setQ(e.target.value)} />
         <div className="segmented">
@@ -483,6 +484,74 @@ function ServiceRequests() {
           </li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+const LEAD_STATUS = [['nuevo', 'Nuevo'], ['contactado', 'Contactado'], ['en_prueba', 'En prueba'], ['cliente', 'Cliente'], ['descartado', 'Descartado']];
+
+/** Interesados que dejó el vendedor IA de la landing (migration_013) */
+function Leads() {
+  const [rows, setRows] = useState(null);
+  const [all, setAll] = useState(false);
+  const [error, setError] = useState('');
+  const [open, setOpen] = useState(null);
+  const load = useCallback(async () => {
+    let q = supabase.from('leads').select('*').order('updated_at', { ascending: false }).limit(100);
+    if (!all) q = q.in('status', ['nuevo', 'contactado', 'en_prueba']);
+    const { data, error: err } = await q;
+    if (err) { setRows(null); setError(/leads/.test(err.message) ? 'Falta correr migration_013 en Supabase para ver los interesados del chat de la página.' : err.message); return; }
+    setError(''); setRows(data || []);
+  }, [all]);
+  useEffect(() => { load(); }, [load]);
+
+  async function setStatus(r, status) {
+    const { error: err } = await supabase.from('leads').update({ status, needs_human: status === 'nuevo' ? r.needs_human : false }).eq('id', r.id);
+    if (err) setError(err.message); else load();
+  }
+
+  if (error) return <p className="muted small">{error}</p>;
+  if (!rows) return null;
+  const wa = (phone) => `https://wa.me/${phone.replace(/\D/g, '')}`;
+  return (
+    <div className="card" style={{ marginBottom: 14 }}>
+      <div className="row-inline" style={{ justifyContent: 'space-between' }}>
+        <h3 style={{ margin: 0 }}>💬 Interesados del chat de la página ({rows.length})</h3>
+        <label className="check small"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> Ver todos</label>
+      </div>
+      <p className="muted small">Los deja el asistente de ventas cuando alguien da su contacto. Los marcados con 🙋 pidieron hablar con una persona.</p>
+      {!rows.length ? <p className="muted small">Todavía no hay interesados.</p> : (
+        <ul className="list">
+          {rows.map((r) => (
+            <li key={r.id} style={{ flexWrap: 'wrap' }}>
+              <span style={{ flex: 1, minWidth: 240 }}>
+                {r.needs_human && <span title={r.human_reason || ''}>🙋 </span>}
+                <b>{r.name || 'Sin nombre'}</b>{r.business_name ? ` · ${r.business_name}` : ''}{r.rubro ? ` · ${r.rubro}` : ''}
+                {r.suggested_plan && <span className="badge blue" style={{ marginLeft: 6 }}>{r.suggested_plan}</span>}
+                <div className="small">
+                  {r.phone && <a href={wa(r.phone)} target="_blank" rel="noreferrer">WhatsApp {r.phone}</a>}
+                  {r.phone && r.email && ' · '}
+                  {r.email && <a href={`mailto:${r.email}`}>{r.email}</a>}
+                  <span className="muted"> · {r.source} · {dateTime(r.updated_at)}</span>
+                </div>
+                {r.problem && <div className="muted small">Problema: {r.problem}</div>}
+                {r.needs_human && r.human_reason && <div className="muted small">Pide una persona: {r.human_reason}</div>}
+                {open === r.id && (
+                  <div className="small" style={{ marginTop: 8, display: 'grid', gap: 4 }}>
+                    {(r.transcript || []).map((m, i) => <div key={i}><b>{m.role === 'user' ? 'Cliente' : 'Asistente'}:</b> {m.content}</div>)}
+                  </div>
+                )}
+              </span>
+              <span className="row-inline">
+                <button className="btn small ghost" onClick={() => setOpen(open === r.id ? null : r.id)}>{open === r.id ? 'Ocultar chat' : 'Ver chat'}</button>
+                <select value={r.status} onChange={(e) => setStatus(r, e.target.value)}>
+                  {LEAD_STATUS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                </select>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

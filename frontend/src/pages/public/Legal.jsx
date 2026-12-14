@@ -83,6 +83,7 @@ export function Privacy({ loggedIn }) {
           <li><b>Lo que cargás en el sistema:</b> productos, fotos, precios, stock, ventas, gastos y, si usás pedidos, los datos de entrega de tus clientes (nombre, teléfono, dirección). Respecto de los datos de tus clientes, vos sos el responsable y nosotros los tratamos por cuenta tuya.</li>
           <li><b>Mensajes al asistente:</b> los textos, fotos y audios que le mandás, y el historial de la conversación.</li>
           <li><b>Telegram:</b> el identificador del chat que vinculás.</li>
+          <li><b>Chat de consultas de la página:</b> si nos escribís en el chat de la página principal, la conversación y los datos de contacto que nos dejes (nombre, negocio, rubro, WhatsApp o email), para responderte y hacerte seguimiento.</li>
           <li><b>Pagos:</b> el email de Mercado Pago, el plan y el estado de los cobros. Los datos de la tarjeta los maneja Mercado Pago; nosotros no los recibimos.</li>
           <li><b>Datos técnicos:</b> registros de acceso y errores, para seguridad y para resolver problemas.</li>
         </ul>
@@ -103,7 +104,7 @@ export function Privacy({ loggedIn }) {
         <p>Algunos de estos proveedores guardan los datos fuera de la Argentina (principalmente en Estados Unidos). Al usar el servicio prestás tu consentimiento para esa transferencia, que se hace con proveedores que aplican medidas de seguridad adecuadas. También podemos entregar datos si lo ordena una autoridad competente.</p>
 
         <h2>5. Cuánto tiempo los guardamos</h2>
-        <p>Mientras tengas la cuenta. Si te das de baja, 90 días más por si querés volver o pedir una copia, y después los eliminamos, salvo lo que la ley nos obligue a conservar (por ejemplo, datos de facturación).</p>
+        <p>Mientras tengas la cuenta. Si te das de baja, 90 días más por si querés volver o pedir una copia, y después los eliminamos, salvo lo que la ley nos obligue a conservar (por ejemplo, datos de facturación). Las consultas del chat de la página de quien no se registra se borran a los 12 meses, o antes si lo pedís.</p>
 
         <h2>6. Seguridad</h2>
         <p>La información viaja cifrada (HTTPS), cada negocio sólo puede ver sus propios datos (seguridad a nivel de fila en la base) y las claves de acceso a los servicios se guardan en el servidor, nunca en el navegador.</p>

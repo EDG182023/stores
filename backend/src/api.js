@@ -6,6 +6,7 @@ import { getAccess, resolveBusiness } from './access.js';
 import { loadHistory } from './actions.js';
 import { billing, billingEnabled, webhook } from './billing.js';
 import { bajaHandler } from './baja.js';
+import { salesChatHandler } from './sales.js';
 import { can } from './access.js';
 import {
   createProposal, recalcProposal, getProposal, listProposals, applyProposal, undoProposal, fileKind,
@@ -73,6 +74,9 @@ api.use('/billing', auth, billing);
 
 // ---------- Botón de baja / arrepentimiento (sin sesión obligatoria) ----------
 api.post('/baja', bajaHandler);
+
+// ---------- Vendedor IA de la landing (sin sesión) ----------
+api.post('/ventas/chat', salesChatHandler);
 
 // ---------- Asistente ----------
 const chatError = (e) => (e?.status === 401 || e?.status === 403 ? 'La clave de la IA es inválida (revisá GEMINI_API_KEY en Render).'
